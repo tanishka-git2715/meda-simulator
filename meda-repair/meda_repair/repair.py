@@ -260,7 +260,11 @@ def repair(prob: RepairProblem, method: str, cfg: Optional[RepairConfig] = None,
                     break
         if paths is None:
             S = set(all_ids)
-            paths, _ = _try_set(prob, S, cfg.orders_global, rng, cfg, stats, res)
+            # Earlier ladder levels consume the shared RNG.  Re-seeding for L4
+            # makes the global fallback behave as a real global retry instead
+            # of accidentally inheriting a depleted/biased random-order stream.
+            fallback_rng = random.Random(seed)
+            paths, _ = _try_set(prob, S, cfg.orders_global, fallback_rng, cfg, stats, res)
             res.level = 4 if paths else 0
     else:
         raise ValueError(method)
