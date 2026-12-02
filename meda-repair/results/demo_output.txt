@@ -1,0 +1,7 @@
+seed 2: t_f=11, dead MCs=18, affected A0=[4, 6]
+  ladder        success=1 level=2 replanned=3 kept=0.83 time=53.5 ms makespan+=1
+  global        success=1 level=4 replanned=7 kept=0.17 time=84.0 ms makespan+=-7
+  naive         success=0 level=0 replanned=None kept=nan time=0.9 ms makespan+=None
+  fixed_window  success=0 level=0 replanned=None kept=nan time=66.9 ms makespan+=None
+  lns           success=1 level=2 replanned=5 kept=0.50 time=136.8 ms makespan+=-2
+wrote results/demo_repair.png

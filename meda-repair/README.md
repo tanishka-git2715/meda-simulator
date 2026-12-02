@@ -1,0 +1,124 @@
+# Online fault-tolerant route repair for MEDA biochips
+
+BTP implementation of **event-triggered local route repair**. When a microelectrode fails
+mid-route, only the droplets whose remaining footprint meets the dead MCs are replanned.
+The repair set grows only if that fails:
+
+```
+L1 affected set A0  ->  L2 conflict closure  ->  L3 growing window  ->  L4 global replan
+```
+
+The same low-level planner is used for every method, so differences between methods come
+only from **which droplets each method replans**.
+
+## Quick start
+
+Needs only numpy, pandas and matplotlib (Python 3.10+).
+
+```bash
+python -m pytest -q tests                              # 7 correctness tests
+python demo.py                                         # one fault, before/after picture -> results/demo_repair.png
+python experiments.py --suite all --trials 10          # quick sweep (~2 min on 2 cores)
+python experiments.py --suite main --trials 30         # full main comparison (~6 min on 2 cores)
+python analyze.py --res results                        # tables (summary.md, table_*.csv) + figures (fig*.png)
+```
+
+Suites: `main`, `scaling`, `ablation`, `latency`, `random_faults` (see `experiments.py`).
+
+## Code map
+
+| File | What it does |
+| --- | --- |
+| `meda_repair/model.py` | Grid, droplet states `(x, y, shape)`, reshaping, fluidic spacing, paths |
+| `meda_repair/occupancy.py` | Time-indexed occupancy grid and vectorised per-shape feasibility masks |
+| `meda_repair/planner.py` | Space-time A* for one droplet, prioritized planning for a set, relaxed (others ignored) planner |
+| `meda_repair/validate.py` | Independent checker: legal moves, bounds, dead MCs, static and dynamic spacing, goals |
+| `meda_repair/instances.py` | `random` and `assay`-like (boundary reservoirs to interior module sites) instance generators, initial plan |
+| `meda_repair/faults.py` | Mid-route fault injection, execution up to detection (stuck droplets), goal relocation, affected set A0 |
+| `meda_repair/repair.py` | Ladder (ours) and baselines: `global`, `naive`, `fixed_window`, `lns` |
+| `meda_repair/metrics.py` | Per-trial metrics (success, validity, runtime, replanned, preservation, makespan, moves) |
+| `experiments.py`, `analyze.py`, `demo.py` | Sweeps -> CSV, CSV -> tables/figures, single illustrated case |
+
+## Model and assumptions (state these in the report)
+
+**Chip and droplets**
+- W x H grid of MCs. A droplet is a rectangle; nominal sizes are 3x3 and 4x4.
+- Each droplet has two reshaped variants of roughly equal area, (a-1)x(a+2) and (a+2)x(a-1).
+- Moves are 8-neighbour (MEDA allows diagonal moves), wait, or reshape in place. Every move takes 1 time step.
+
+**Fluidic constraints**
+- Droplets keep at least a 1-MC gap at all times: at the same time step (static), and between t-1 and t (dynamic).
+- Droplets park at their goal forever.
+
+**Fault model**
+- At time `t_f`, one or more clusters of MCs (k x k each) die permanently.
+- From then on, no droplet may step onto a dead MC.
+- A droplet already sitting on dead MCs may move off them, because its other MCs still actuate.
+- If a goal now overlaps dead MCs, it moves to the nearest clear anchor.
+
+**Detection**
+- Latency 0: the fault is known at `t_f` (health sensing, as in Elfar et al.).
+- Latency L > 0: the original plan keeps running for L steps. A droplet whose next footprint covers a newly dead MC does not move ("stuck").
+- Stuck droplets, and spacing violations during the latency window, are recorded.
+
+**Affected set A0** is the union of:
+- stuck droplets,
+- droplets whose goal was relocated,
+- droplets whose remaining route, including parking, would step onto a dead MC (footprint test, not centre test).
+
+**Planner**
+- Space-time A* with a Chebyshev heuristic. It is complete for one droplet within the horizon.
+- Prioritized planning for a set of droplets is **not complete**. Every method therefore tries several priority orders: 4 per local attempt and 10 for a global replan.
+
+**Feasibility.** A trial is *feasible* if every droplet can reach its goal when alone. Success rates are reported over feasible trials, because no method can succeed otherwise.
+
+### Methods
+
+| Method | Repair set | Escalation |
+| --- | --- | --- |
+| `ladder` (ours) | A0, then plus the droplets blocking a failed droplet's relaxed path (up to 3 times), then plus droplets within 4/8/16 MCs of the fault, then all | Yes, with a global fallback |
+| `global` | All droplets | None |
+| `naive` | A0 only, 1 priority order | None |
+| `fixed_window` | A0 plus droplets within 8 MCs of the fault | None |
+| `lns` | A0 plus 4 proximity-weighted random droplets, re-sampled 10 times (MAPF-LNS style) | No global fallback |
+
+### Metrics
+
+- `success`: a repaired plan was found.
+- `valid`: the independent validator accepts that plan.
+- `runtime_ms`: wall-clock repair time.
+- `replanned`: droplets whose route changed.
+- `preserved_unaffected`: share of droplets outside A0 that keep their exact route.
+- `makespan_delta`, `soc_delta`, `extra_moves`: cost compared with the pre-fault plan.
+- `level`: the ladder step that solved the fault.
+
+## How this relates to the papers
+
+- **Elfar et al. TCAD 2023** use 30x30 to 180x180 chips, COVID-PCR / COVID-RAT routing jobs, and faults pre-placed at the start of each episode. We use the same chip-size range, but inject faults **mid-route** and route **many droplets concurrently**.
+- Our `assay` generator only mimics the traffic pattern of those assays (droplets from boundary reservoirs to module sites). It is *not* their exact routing jobs. To use their exact jobs, write them into `Instance`/`Droplet` (start, goal, size) and call `initial_plan`.
+- **Elfar's DRL policy is not included as a baseline**, because it needs their trained model. To add it, wrap their policy as a `method` in `repair.py`: move each affected droplet step by step using the policy, with dead MCs given health 0.
+- An **exact minimum-change repair (ILP/SAT)** for small chips is still TODO. It would give the quality ceiling.
+
+## Known limitations
+
+- Velocity is 1 MC per step for every shape. Shape-dependent velocity (Shiro / Hamachiyo) is not modelled.
+- A mixing or splitting module is a goal region. Split/merge operations are not simulated.
+- The relaxed-path conflict closure is a heuristic: it looks at one fault-avoiding path, not all of them.
+- A global replan can sometimes *shorten* the makespan below the original plan, because the original prioritized plan is suboptimal. The ladder keeps unaffected routes as they are, so it does not get that benefit.
+
+## Headline results (from `results/summary.md`, 30 trials per configuration)
+
+Setup: 1,140 mid-route fault scenarios on 30x30 and 60x60 chips, with 4-12 concurrent droplets and random or assay-like traffic.
+
+| | Ladder (ours) | Global reroute | Naive (A0 only) |
+| --- | --- | --- | --- |
+| Success, one 2x2 dead cluster | 98.9% | 94.2% | 94.0% |
+| Success, three 3x3 dead clusters | 94.7% | 89.6% | 77.3% |
+| Median repair time (1x 2x2 / 3x 3x3) | 5.3 / 24.0 ms | 29.3 / 42.5 ms | 5.1 / 16.4 ms |
+| Droplets replanned (1x 2x2 / 3x 3x3) | 1.4 / 3.5 | 3.2 / 4.8 | 1.3 / 3.2 |
+| Unaffected droplets keeping their route | 99.0 / 96.2% | 71.7 / 65.8% | 100% |
+
+- The ladder solves 85-90% of faults at L1. Escalation (L2-L4) is what lifts success above naive, mostly in dense cases: 10-12 droplets, or several clusters on 30x30.
+- **Trade-off:** keeping unaffected routes fixed costs a little schedule length. With three 3x3 clusters, the makespan grows by 3.0 steps for the ladder versus 2.4 for global, measured on trials where every method succeeded.
+- **Ablation:** with centre-MC detection instead of footprint detection, 46 of 87 "successful" repairs were invalid (a droplet's edge crossed a dead MC). Closure and window each add only 1-2 points of success over "L1 then global".
+- Part of the success gap over `global` comes from prioritized planning being incomplete. Re-planning droplets that are already moving is harder than repairing a few of them against fixed routes. The ladder also gets more priority orders in total, because it tries every level.
