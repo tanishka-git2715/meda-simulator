@@ -1,0 +1,6 @@
+Method,Trials,Success %,Invalid plans,Median runtime ms,p90 runtime ms,Droplets replanned,Unaffected routes kept %,Makespan +steps (paired),Extra moves (paired)
+Ladder (ours),95,96.8,0,72.5,621.6,3.53,94.8,2.63,7.35
+Global reroute,95,88.4,0,151.9,768.9,4.62,68.6,2.10,6.40
+Naive (A0 only),95,75.8,0,50.6,244.1,3.06,100.0,2.63,7.35
+Fixed window,95,85.3,0,133.3,650.8,4.52,69.4,2.10,6.40
+LNS-style,95,74.7,0,149.0,990.3,4.00,74.7,1.89,6.24
