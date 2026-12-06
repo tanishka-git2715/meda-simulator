@@ -16,7 +16,9 @@ only from **which droplets each method replans**.
 Needs only numpy, pandas and matplotlib (Python 3.10+).
 
 ```bash
-python -m pytest -q tests                              # 7 correctness tests
+python -m pytest -q tests                              # 8 correctness tests
+python benchmark.py --list                             # list benchmark suites
+python benchmark.py --suite smoke --trials 3           # CI/sanity benchmark
 python demo.py                                         # one fault, before/after picture -> results/demo_repair.png
 python experiments.py --suite all --trials 10          # quick sweep (~2 min on 2 cores)
 python experiments.py --suite main --trials 30         # full main comparison (~6 min on 2 cores)
@@ -24,6 +26,9 @@ python analyze.py --res results                        # tables (summary.md, tab
 ```
 
 Suites: `main`, `scaling`, `ablation`, `latency`, `random_faults` (see `experiments.py`).
+The dedicated entry point `benchmark.py` also provides `smoke` for fast CI validation and
+`all` for every benchmark suite. Benchmark CSV files are written under `benchmarks/results/`
+by default.
 
 ## Code map
 

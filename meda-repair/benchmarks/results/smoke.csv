@@ -1,0 +1,7 @@
+suite,kind,N,n,fault,latency,mode,trial,seed,t_f,t_d,makespan_orig,n_dead_cells,variant,method,success,level,repair_set,n_affected,n_stuck,goal_moved,runtime_ms,planner_calls,expansions,attempts,latency_violations,merged_during_latency,relaxed_feasible,errors,valid,replanned,replanned_frac,preserved_unaffected,makespan_delta,soc_delta,extra_moves
+smoke,random,30,6,single2x2,0,on_path,0,865944,8,8,28,4,ladder,ladder,1,1,2,2,0,0,9.19919996522367,2,342,1,0,0,1,0,1,2,0.3333333333333333,1.0,2,5,6
+smoke,random,30,6,single2x2,0,on_path,0,865944,8,8,28,4,global,global,1,4,6,2,0,0,16.477599972859025,6,549,1,0,0,1,0,1,3,0.5,0.75,1,6,7
+smoke,random,30,6,single2x2,0,on_path,0,865944,8,8,28,4,naive,naive,1,1,2,2,0,0,7.9159000888466835,2,342,1,0,0,1,0,1,2,0.3333333333333333,1.0,2,5,6
+smoke,random,60,10,multi3x3,0,on_path,0,1522430,27,27,54,27,ladder,ladder,1,1,4,4,0,3,28.131100116297603,4,987,1,0,0,1,0,1,4,0.4,1.0,5,11,9
+smoke,random,60,10,multi3x3,0,on_path,0,1522430,27,27,54,27,global,global,1,4,10,4,0,3,48.10230014845729,10,1075,1,0,0,1,0,1,4,0.4,1.0,5,11,9
+smoke,random,60,10,multi3x3,0,on_path,0,1522430,27,27,54,27,naive,naive,1,1,4,4,0,3,34.82639999128878,4,987,1,0,0,1,0,1,4,0.4,1.0,5,11,9

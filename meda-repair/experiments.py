@@ -8,6 +8,7 @@ python experiments.py --suite ablation --trials 40
 python experiments.py --suite latency --trials 30
 python experiments.py --suite random_faults --trials 40
 python experiments.py --suite all --trials 10          # quick look at everything
+python experiments.py --suite smoke --trials 3          # CI-friendly benchmark smoke test
 """
 from __future__ import annotations
 
@@ -46,7 +47,14 @@ VARIANTS = {
 
 def suite_configs(suite: str):
     """Yield dicts describing one configuration each."""
-    if suite == "main":
+    if suite == "smoke":
+        for kind, N, n, fault in [
+            ("random", 30, 6, "single2x2"),
+            ("random", 60, 10, "multi3x3"),
+        ]:
+            yield dict(suite=suite, kind=kind, N=N, n=n, fault=fault, latency=0, mode="on_path",
+                       variants=["ladder", "global", "naive"])
+    elif suite == "main":
         for kind, N, n, fault in itertools.product(["random", "assay"], [30, 60], [4, 6, 8, 10, 12],
                                                    FAULTS):
             if kind == "assay" and N == 30 and n > 10:
@@ -103,22 +111,14 @@ def run_trial(args):
     return rows
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--suite", default="main",
-                    choices=["main", "scaling", "ablation", "latency", "random_faults", "all"])
-    ap.add_argument("--trials", type=int, default=20)
-    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2)))
-    ap.add_argument("--out", default="results")
-    a = ap.parse_args()
-    suites = ["main", "scaling", "ablation", "latency", "random_faults"] if a.suite == "all" else [a.suite]
-    os.makedirs(a.out, exist_ok=True)
+def run_suites(suites, trials, workers, out):
+    os.makedirs(out, exist_ok=True)
     for suite in suites:
-        jobs = [(c, t) for c in suite_configs(suite) for t in range(a.trials)]
-        path = os.path.join(a.out, f"{suite}.csv")
+        jobs = [(c, t) for c in suite_configs(suite) for t in range(trials)]
+        path = os.path.join(out, f"{suite}.csv")
         t0 = time.time()
         rows = []
-        with Pool(a.workers) as pool:
+        with Pool(workers) as pool:
             for i, rs in enumerate(pool.imap_unordered(run_trial, jobs, chunksize=1)):
                 rows.extend(rs)
                 if (i + 1) % 20 == 0 or i + 1 == len(jobs):
@@ -133,6 +133,18 @@ def main():
             w.writeheader()
             w.writerows(rows)
         print(f"wrote {path} ({len(rows)} rows) in {time.time()-t0:.0f}s", flush=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--suite", default="main",
+                    choices=["smoke", "main", "scaling", "ablation", "latency", "random_faults", "all"])
+    ap.add_argument("--trials", type=int, default=20)
+    ap.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2)))
+    ap.add_argument("--out", default="results")
+    a = ap.parse_args()
+    suites = ["main", "scaling", "ablation", "latency", "random_faults"] if a.suite == "all" else [a.suite]
+    run_suites(suites, a.trials, a.workers, a.out)
 
 
 if __name__ == "__main__":

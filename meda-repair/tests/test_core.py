@@ -88,6 +88,18 @@ def test_unaffected_routes_untouched_by_ladder():
         assert row["preserved_unaffected"] == 1.0
 
 
+def test_benchmark_suites_cover_all_documented_categories():
+    from experiments import suite_configs
+
+    names = ["main", "scaling", "ablation", "latency", "random_faults", "smoke"]
+    for name in names:
+        assert sum(1 for _ in suite_configs(name)) > 0
+
+    smoke = list(suite_configs("smoke"))
+    assert {cfg["fault"] for cfg in smoke} >= {"single2x2", "multi3x3"}
+    assert all(cfg["variants"] == ["ladder", "global", "naive"] for cfg in smoke)
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
