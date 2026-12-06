@@ -17,19 +17,30 @@ Needs numpy, pandas, matplotlib, and pytest (Python 3.10+).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests                              # 8 correctness tests
-python benchmark.py --list                             # list benchmark suites
-python benchmark.py --suite smoke --trials 3           # CI/sanity benchmark
-python demo.py                                         # one fault, before/after picture -> results/demo_repair.png
-python experiments.py --suite all --trials 10          # quick sweep (~2 min on 2 cores)
-python experiments.py --suite main --trials 30         # full main comparison (~6 min on 2 cores)
-python analyze.py --res results                        # tables (summary.md, table_*.csv) + figures (fig*.png)
+python -m pytest -q tests                         # 9 correctness and regression tests
+python benchmark.py --list                        # list benchmark suites
+python benchmark.py --suite smoke --trials 3      # fast CI/sanity benchmark
+python demo.py                                    # before/after picture -> results/demo_repair.png
+python experiments.py --suite all --trials 10     # run every experiment suite
+python experiments.py --suite main --trials 30    # full main comparison
+python analyze.py --res results                   # summary tables and figures
 ```
 
-Suites: `main`, `scaling`, `ablation`, `latency`, `random_faults` (see `experiments.py`).
-The dedicated entry point `benchmark.py` also provides `smoke` for fast CI validation and
-`all` for every benchmark suite. Benchmark CSV files are written under `benchmarks/results/`
-by default.
+The benchmark entry point supports:
+
+| Suite | Purpose |
+| --- | --- |
+| `smoke` | Fast validation for local development and CI |
+| `main` | Compare methods across chips, traffic types, density, and fault size |
+| `scaling` | Compare runtime and success on 30x30, 60x60, 90x90, and 120x120 chips |
+| `ablation` | Measure ladder closure, window expansion, and detection-mode effects |
+| `latency` | Study stuck droplets and violations from delayed fault detection |
+| `random_faults` | Include faults that do not intersect a planned route |
+| `all` | Run every suite |
+
+The dedicated runner accepts `--trials`, `--workers`, and `--out`. By default, benchmark CSVs are
+written to `benchmarks/results/`. The original experiment runner remains available at
+`experiments.py` and writes to `results/` by default.
 
 ## Code map
 
@@ -43,7 +54,9 @@ by default.
 | `meda_repair/faults.py` | Mid-route fault injection, execution up to detection (stuck droplets), goal relocation, affected set A0 |
 | `meda_repair/repair.py` | Ladder (ours) and baselines: `global`, `naive`, `fixed_window`, `lns` |
 | `meda_repair/metrics.py` | Per-trial metrics (success, validity, runtime, replanned, preservation, makespan, moves) |
+| `benchmark.py` | Public benchmark entry point with suite, trial, worker, and output controls |
 | `experiments.py`, `analyze.py`, `demo.py` | Sweeps -> CSV, CSV -> tables/figures, single illustrated case |
+| `tests/test_core.py` | Planner, collision, repair, benchmark-suite, and occupancy regression tests |
 
 ## Model and assumptions (state these in the report)
 
@@ -111,6 +124,16 @@ by default.
 - A mixing or splitting module is a goal region. Split/merge operations are not simulated.
 - The relaxed-path conflict closure is a heuristic: it looks at one fault-avoiding path, not all of them.
 - A global replan can sometimes *shorten* the makespan below the original plan, because the original prioritized plan is suboptimal. The ladder keeps unaffected routes as they are, so it does not get that benefit.
+- The exact Elfar routing jobs and a trained DRL policy are not included.
+- Exact minimum-change repair using ILP or SAT is not implemented.
+
+### Recent implementation fixes
+
+- Mid-route occupancy reservations now use the path's absolute start time instead of reserving from time zero.
+- Unreachable relocated goals are explicitly marked as affected rather than silently retained as blocked goals.
+- A stuck droplet is not added as a fixed occupancy reservation during replanning.
+- Benchmark dependency installation is documented in `requirements.txt`.
+- The benchmark smoke suite and suite-list validation are covered by the test suite.
 
 ## Headline results (from `results/summary.md`, 30 trials per configuration)
 
@@ -120,7 +143,7 @@ Setup: 1,140 mid-route fault scenarios on 30x30 and 60x60 chips, with 4-12 concu
 | --- | --- | --- | --- |
 | Success, one 2x2 dead cluster | 98.9% | 94.2% | 94.0% |
 | Success, three 3x3 dead clusters | 94.7% | 89.6% | 77.3% |
-| Median repair time (1x 2x2 / 3x 3x3) | 5.3 / 24.0 ms | 29.3 / 42.5 ms | 5.1 / 16.4 ms |
+| Median repair time (1x 2x2 / 3x 3x3) | 32.6 / 127.0 ms | 163.8 / 229.2 ms | 30.8 / 86.8 ms |
 | Droplets replanned (1x 2x2 / 3x 3x3) | 1.4 / 3.5 | 3.2 / 4.8 | 1.3 / 3.2 |
 | Unaffected droplets keeping their route | 99.0 / 96.2% | 71.7 / 65.8% | 100% |
 
