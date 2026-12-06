@@ -13,9 +13,10 @@ only from **which droplets each method replans**.
 
 ## Quick start
 
-Needs only numpy, pandas and matplotlib (Python 3.10+).
+Needs numpy, pandas, matplotlib, and pytest (Python 3.10+).
 
 ```bash
+pip install -r requirements.txt
 python -m pytest -q tests                              # 8 correctness tests
 python benchmark.py --list                             # list benchmark suites
 python benchmark.py --suite smoke --trials 3           # CI/sanity benchmark

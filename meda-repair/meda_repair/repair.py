@@ -61,7 +61,8 @@ def _fixed_occupancy(prob: RepairProblem, fixed: Sequence[int]) -> Occupancy:
     occ = Occupancy(inst.W, inst.H, inst.T_cap)
     sh = prob.shapes
     for d in fixed:
-        occ.add(sh[d], prob.remaining[d])
+        if prob.remaining[d] is not None:
+            occ.add(sh[d], prob.remaining[d])
     return occ
 
 

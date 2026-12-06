@@ -177,6 +177,10 @@ def build_problem(inst: Instance, plan: Plan, fault: Fault, latency: int = 0) ->
             if ng is not None:
                 goals[d.id] = ng
                 goal_moved.add(d.id)
+            else:
+                # The original goal is unusable and no clear anchor could be
+                # found. Mark it affected instead of silently leaving it blocked.
+                goal_moved.add(d.id)
     remaining: Dict[int, Optional[Path]] = {}
     A0: Set[int] = set(stuck) | set(goal_moved)
     for d, p in plan.items():

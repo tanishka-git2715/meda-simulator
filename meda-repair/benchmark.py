@@ -39,7 +39,7 @@ def main():
     if args.trials < 1:
         ap.error("--trials must be at least 1")
 
-    suites = list(SUITE_DESCRIPTIONS)[1:] if args.suite == "all" else [args.suite]
+    suites = list(SUITE_DESCRIPTIONS) if args.suite == "all" else [args.suite]
     run_suites(suites, args.trials, args.workers, args.out)
 
 

@@ -29,10 +29,15 @@ class Occupancy:
 
     def add(self, shapes, path: Path, sign: int = 1) -> None:
         T = self.T
+        if path is None:
+            return
+        start = max(0, min(path.t0, T))
+        if start >= T:
+            return
         runs = []  # (t_a, t_b, state), half-open in time
-        cur = path.at(0)
-        ta = 0
-        for t in range(1, min(path.end + 1, T)):
+        cur = path.at(start)
+        ta = start
+        for t in range(start + 1, min(path.end + 1, T)):
             st = path.at(t)
             if st != cur:
                 runs.append((ta, t, cur))

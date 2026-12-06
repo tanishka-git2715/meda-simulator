@@ -100,6 +100,18 @@ def test_benchmark_suites_cover_all_documented_categories():
     assert all(cfg["variants"] == ["ladder", "global", "naive"] for cfg in smoke)
 
 
+def test_occupancy_uses_absolute_path_start_time():
+    inst = make_instance("random", 30, 4, 9)
+    occ = Occupancy(inst.W, inst.H, inst.T_cap)
+    sh = [(2, 2)]
+
+    occ.add(sh, Path(10, [(5, 5, 0), (6, 5, 0)]))
+
+    assert not occ.occ[:10].any()
+    assert occ.occ[10, 5, 5]
+    assert occ.occ[11:, 6, 5].all()
+
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
