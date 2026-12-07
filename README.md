@@ -111,6 +111,41 @@ benchmarks before using those figures to characterize the updated model.
 - [The metrics module](./meda-repair/meda_repair/metrics.py) records success,
   validity, runtime, route changes, makespan, sum-of-costs, and extra moves.
 
+## Project architecture
+
+```mermaid
+flowchart TD
+    I[Instance: droplets, modules, operations] --> IP[initial_plan]
+    IP --> D{Operations defined?}
+    D -->|No| RP[Route-only planning: plan_set]
+    D -->|Yes| OS[Operation scheduling: plan_operations]
+    OS --> DG[Dependency ordering and module reservations]
+    DG --> PS
+    RP --> PS[Shared space-time planner: plan_single]
+    OC[Occupancy and failed-MC constraints] --> PS
+    PS --> P[Initial plan]
+
+    P --> FE[Fault events]
+    FE --> FD[Fault execution and detection]
+    FD --> PB[Build repair problem and affected set]
+    PB --> RR[Route-only recovery: repair / repair_fault_sequence]
+    PB --> OR[Operation-aware recovery: repair_operation_faults]
+    RR --> LAD["Escalate on failure: L1 affected set -> L2 conflict closure -> L3 growing window -> L4 global fallback"]
+    LAD --> PS2[plan_set]
+    OR --> OS2[Reschedule unfinished operations and dependencies]
+    OS2 --> PO2[plan_operations]
+    PS2 --> SP[Shared space-time planner: plan_single]
+    PO2 --> SP
+    OC --> SP
+    SP --> V[Independent validation: check_plan]
+    V --> M[Metrics and benchmark output]
+    M --> A[CSV analysis and figures]
+```
+
+Operation-aware recovery preserves module compatibility and dependencies;
+route-only recovery is for instances without operations. Both use the shared
+space-time planner and validate the resulting routes.
+
 ## Historical baseline outcomes
 
 These figures are from the existing 1,140-scenario main benchmark, generated
