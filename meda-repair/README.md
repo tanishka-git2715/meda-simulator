@@ -21,7 +21,7 @@ python -m pytest -q tests                         # 24 correctness and regressio
 python benchmark.py --list                        # list benchmark suites
 python benchmark.py --suite smoke --trials 3      # fast CI/sanity benchmark
 python demo.py                                    # before/after picture -> results/demo_repair.png
-python experiments.py --suite all --trials 10     # run every experiment suite
+python experiments.py --suite all --trials 10     # run five analysis suites; smoke is separate
 python experiments.py --suite main --trials 30    # full main comparison
 python analyze.py --res results                   # summary tables and figures
 ```
@@ -41,6 +41,10 @@ The benchmark entry point supports:
 The dedicated runner accepts `--trials`, `--workers`, and `--out`. By default, benchmark CSVs are
 written to `benchmarks/results/`. The original experiment runner remains available at
 `experiments.py` and writes to `results/` by default.
+`benchmark.py --suite all` includes the smoke suite; `experiments.py --suite all`
+runs the five analysis suites, so smoke is run separately for that workflow.
+The [root README's architecture diagram](../README.md#project-architecture)
+shows the end-to-end data and control flow.
 
 ## Code map
 

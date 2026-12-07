@@ -78,10 +78,12 @@ python experiments.py --suite all --trials 10 --workers 4
 python analyze.py --res results
 ```
 
-The historical generated experiment summary is in
-[`meda-repair/results/summary.md`](./meda-repair/results/summary.md). It predates the
-equal-area reshape catalog and geometric reshape-duration proxy; rerun the
-benchmarks before using those figures to characterize the updated model.
+The benchmark CSVs, summary tables, and figures have been refreshed for the
+current equal-area reshape catalog and geometric reshape-duration proxy.
+The [complete results summary](./meda-repair/results/summary.md) covers the
+main, scaling, ablation, latency, and random-fault suites; the
+[run record](./meda-repair/results/run.log) documents the 30-trial run and the
+separately refreshed smoke suite. All benchmark results are synthetic.
 
 ## Repair methods
 
@@ -95,51 +97,71 @@ benchmarks before using those figures to characterize the updated model.
 
 ## Planning and validation
 
+- [Instance generation and initial planning](./meda-repair/meda_repair/instances.py)
+  creates seeded random or assay-like instances and their baseline plans.
 - [The model](./meda-repair/meda_repair/model.py) defines geometry, droplet
-  shapes, paths, states, and movement.
+  shapes, modules, operations, paths, states, and movement.
+- [Occupancy](./meda-repair/meda_repair/occupancy.py) maintains time-indexed
+  route and module reservations and checks shape-specific feasibility.
 - [The planner](./meda-repair/meda_repair/planner.py) uses space-time A* for
   individual droplets and prioritized planning for sets.
+- [Fault handling](./meda-repair/meda_repair/faults.py) injects and executes
+  fault events through detection, then builds the repair problem and affected set.
 - [The operation scheduler](./meda-repair/meda_repair/operations.py) assigns
   compatible fixed module sites, reserves processing intervals, propagates
   dependencies, stages waiting droplets at safe chip locations, and reschedules
   unfinished operations after fault events. Operation instances must use the
   operation-aware repair API; route-only repair rejects them.
+- [The repair module](./meda-repair/meda_repair/repair.py) compares the ladder
+  with global, affected-only, fixed-window, and LNS-style baselines.
 - [The validator](./meda-repair/meda_repair/validate.py) independently checks
   bounds, movement, dead electrodes, and static/dynamic spacing.
-- [The repair module](./meda-repair/meda_repair/repair.py) compares the ladder
-  against every baseline.
 - [The metrics module](./meda-repair/meda_repair/metrics.py) records success,
   validity, runtime, route changes, makespan, sum-of-costs, and extra moves.
+- [The benchmark runner](./meda-repair/benchmark.py) exposes suites;
+  [experiments.py](./meda-repair/experiments.py) creates seeded trials and
+  writes per-trial CSVs, while [analyze.py](./meda-repair/analyze.py) produces
+  tables, a Markdown summary, and figures.
 
 ## Project architecture
 
 ```mermaid
 flowchart TD
-    I[Instance: droplets, modules, operations] --> IP[initial_plan]
-    IP --> D{Operations defined?}
-    D -->|No| RP[Route-only planning: plan_set]
-    D -->|Yes| OS[Operation scheduling: plan_operations]
-    OS --> DG[Dependency ordering and module reservations]
-    DG --> PS
-    RP --> PS[Shared space-time planner: plan_single]
-    OC[Occupancy and failed-MC constraints] --> PS
-    PS --> P[Initial plan]
+    subgraph PLAN["Instance and baseline planning"]
+        I["Instance: chip, droplets, modules, operations"] --> IP["initial_plan"]
+        IP --> D{"Operations defined?"}
+        D -->|No| RP["Route-only: plan_set"]
+        D -->|Yes| OS["Operation scheduler: plan_operations"]
+        OS --> SHARED["Shared planner: plan_single (space-time A*)"]
+        RP --> SHARED
+        OCC["Time-indexed occupancy and constraints"] --> SHARED
+        SHARED --> P["Initial plan"]
+    end
 
-    P --> FE[Fault events]
-    FE --> FD[Fault execution and detection]
-    FD --> PB[Build repair problem and affected set]
-    PB --> RR[Route-only recovery: repair / repair_fault_sequence]
-    PB --> OR[Operation-aware recovery: repair_operation_faults]
-    RR --> LAD["Escalate on failure: L1 affected set -> L2 conflict closure -> L3 growing window -> L4 global fallback"]
-    LAD --> PS2[plan_set]
-    OR --> OS2[Reschedule unfinished operations and dependencies]
-    OS2 --> PO2[plan_operations]
-    PS2 --> SP[Shared space-time planner: plan_single]
-    PO2 --> SP
-    OC --> SP
-    SP --> V[Independent validation: check_plan]
-    V --> M[Metrics and benchmark output]
-    M --> A[CSV analysis and figures]
+    subgraph REPAIR["Fault execution and recovery"]
+        P --> FI["inject_fault"]
+        FI --> DET["execute_until_detection (latency / stuck droplets)"]
+        DET --> BUILD["build_problem: dead cells, relocated goals, affected set A0"]
+        BUILD --> KIND{"Operations present?"}
+        KIND -->|No| RR["repair / repair_fault_sequence"]
+        RR --> LAD["Ladder escalation or selected baseline"]
+        LAD --> RP2["Replan selected droplets with plan_set"]
+        KIND -->|Yes| OR["repair_operation_faults"]
+        OR --> OS2["Reschedule via plan_operations"]
+        OS2 --> SHARED2["Shared planner and reservations"]
+        RP2 --> SHARED2
+        SHARED2 --> V["Independent check_plan validation"]
+        OCC --> SHARED2
+    end
+
+    subgraph REPORT["Experiment and reporting pipeline"]
+        CLI["benchmark.py suite CLI"] --> EXP["experiments.py: seeded configs and trials"]
+        EXP --> METHODS["Repair methods and evaluate metrics"]
+        METHODS --> CSV["Per-trial CSVs"]
+        CSV --> ANA["analyze.py"]
+        ANA --> OUT["Summary tables, Markdown report, figures"]
+    end
+    V --> METHODS
 ```
 
 Operation-aware recovery preserves module compatibility and dependencies;
