@@ -146,27 +146,28 @@ Operation-aware recovery preserves module compatibility and dependencies;
 route-only recovery is for instances without operations. Both use the shared
 space-time planner and validate the resulting routes.
 
-## Historical baseline outcomes
+## Updated synthetic benchmark outcomes
 
-These figures are from the existing 1,140-scenario main benchmark, generated
-before the exact-area reshape correction and geometric reshape-duration proxy.
-They are retained for provenance and must be refreshed before characterizing
-the updated model.
+All benchmark suites were rerun with the current exact-area reshape model and
+geometric reshape-duration proxy, using 30 trials per configuration. The main
+suite covers 1,140 scenarios (942 feasible); success percentages below use
+feasible trials only.
 
 | Fault | Ladder success | Global success | Naive success |
 | --- | ---: | ---: | ---: |
-| One 2x2 cluster | 98.9% | 94.2% | 94.0% |
-| Three 3x3 clusters | 94.7% | 89.6% | 77.3% |
+| One 2x2 cluster | 94.0% | 89.8% | 89.1% |
+| Three 3x3 clusters | 82.0% | 80.0% | 73.2% |
 
-Additional findings:
+The ladder kept 99.3% and 98.4% of unaffected routes for the one-cluster and
+three-cluster cases, respectively; its median repair times were 30.4 ms and
+141.1 ms. The full suite tables, CSVs, and figures are in
+[`meda-repair/results/`](./meda-repair/results/).
 
-- Ladder median runtime was 32.6 ms for 2x2 faults and 127.0 ms for 3x3 faults.
-- Ladder replanned 1.38 droplets for 2x2 faults and 3.54 for 3x3 faults.
-- The ladder preserved 99.0% of unaffected routes for 2x2 faults and 96.2% for 3x3 faults.
-- Most faults resolved at L1; closure, window, and global fallback handled the harder remainder.
-- Footprint-based fault detection was necessary: centre-only detection produced invalid plans.
-
-These are synthetic-benchmark results, not hardware measurements.
+These are synthetic comparisons among the simulator's implemented methods,
+not hardware measurements or a direct comparison with [Elfar et al.'s TCAD
+2023 paper](https://doi.org/10.1109/TCAD.2022.3194808). The published assay
+instances and DRL policy are not included, so these results do not support
+claims of superiority over that paper.
 
 ## Testing
 

@@ -203,7 +203,10 @@ def main():
     md = ["# Results summary", "",
           "All numbers are from `experiments.py`; feasible = every droplet can still reach its goal "
           "when alone (no method can succeed otherwise). Paired columns use only trials where every "
-          "listed method succeeded.", ""]
+          "listed method succeeded.",
+          "These are synthetic-instance comparisons among the implemented methods, not a head-to-head "
+          "comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published "
+          "assay instances and trained DRL policy are not included.", ""]
 
     main_df = load(out, "main")
     if main_df is not None:

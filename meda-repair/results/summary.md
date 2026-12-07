@@ -1,80 +1,81 @@
 # Results summary
 
 All numbers are from `experiments.py`; feasible = every droplet can still reach its goal when alone (no method can succeed otherwise). Paired columns use only trials where every listed method succeeded.
+These are synthetic-instance comparisons among the implemented methods, not a head-to-head comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published assay instances and trained DRL policy are not included.
 
 ## Main comparison
 
-1140 fault scenarios (1139 feasible); chips 30x30 and 60x60; 4-12 droplets; random and assay-like traffic; faults injected mid-route on a droplet's future path.
+1140 fault scenarios (942 feasible); chips 30x30 and 60x60; 4-12 droplets; random and assay-like traffic; faults injected mid-route on a droplet's future path.
 
-### Fault: one 2x2 cluster (paired columns over 487 trials)
-
-| Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Ladder (ours) | 570 | 98.9 | 0 | 32.6 | 190.0 | 1.38 | 99.0 | 1.13 | 2.99 |
-| Global reroute | 570 | 94.2 | 0 | 163.8 | 1096.5 | 3.18 | 71.7 | 1.04 | 3.85 |
-| Naive (A0 only) | 570 | 94.0 | 0 | 30.8 | 161.3 | 1.28 | 100.0 | 1.13 | 2.99 |
-| Fixed window | 570 | 91.9 | 0 | 82.9 | 459.1 | 2.48 | 80.6 | 0.98 | 3.33 |
-| LNS-style | 570 | 94.2 | 0 | 116.5 | 614.5 | 2.27 | 82.7 | 0.81 | 3.09 |
-
-### Fault: three 3x3 clusters (paired columns over 388 trials)
+### Fault: one 2x2 cluster (paired columns over 429 trials)
 
 | Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Ladder (ours) | 569 | 94.7 | 0 | 127.0 | 1168.2 | 3.54 | 96.2 | 2.99 | 8.92 |
-| Global reroute | 569 | 89.6 | 0 | 229.2 | 1332.5 | 4.78 | 65.8 | 2.36 | 8.20 |
-| Naive (A0 only) | 569 | 77.3 | 0 | 86.8 | 366.2 | 3.18 | 100.0 | 2.99 | 8.92 |
-| Fixed window | 569 | 84.7 | 0 | 188.9 | 975.8 | 4.63 | 67.5 | 2.37 | 8.32 |
-| LNS-style | 569 | 78.6 | 0 | 204.2 | 1368.0 | 4.28 | 71.7 | 2.29 | 8.02 |
+| Ladder (ours) | 532 | 94.0 | 0 | 30.4 | 404.2 | 1.53 | 99.3 | 1.24 | 3.14 |
+| Global reroute | 532 | 89.8 | 0 | 168.6 | 1368.5 | 3.42 | 69.8 | 1.09 | 4.07 |
+| Naive (A0 only) | 532 | 89.1 | 0 | 24.7 | 182.0 | 1.45 | 100.0 | 1.24 | 3.14 |
+| Fixed window | 532 | 88.2 | 0 | 81.9 | 607.5 | 2.73 | 78.8 | 1.40 | 3.97 |
+| LNS-style | 532 | 88.9 | 0 | 100.1 | 852.2 | 2.59 | 80.2 | 1.12 | 3.54 |
+
+### Fault: three 3x3 clusters (paired columns over 274 trials)
+
+| Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ladder (ours) | 410 | 82.0 | 0 | 141.1 | 1777.7 | 3.49 | 98.4 | 2.56 | 9.73 |
+| Global reroute | 410 | 80.0 | 0 | 219.0 | 2087.1 | 4.89 | 63.4 | 2.34 | 9.51 |
+| Naive (A0 only) | 410 | 73.2 | 0 | 81.1 | 507.6 | 3.34 | 100.0 | 2.56 | 9.73 |
+| Fixed window | 410 | 76.1 | 0 | 154.9 | 1255.0 | 4.78 | 65.1 | 2.34 | 9.25 |
+| LNS-style | 410 | 70.2 | 0 | 184.3 | 1982.0 | 4.44 | 69.0 | 2.07 | 9.44 |
 
 ### By number of droplets
 
 | Fault | Droplets | Success ladder % | Success global % | Success naive % | Median ms ladder | Median ms global |
 | --- | --- | --- | --- | --- | --- | --- |
-| multi3x3 | 4 | 99 | 98 | 94 | 62.3 | 87.3 |
-| multi3x3 | 6 | 99 | 98 | 90 | 104.9 | 141.8 |
-| multi3x3 | 8 | 99 | 93 | 71 | 137.1 | 264.9 |
-| multi3x3 | 10 | 89 | 76 | 65 | 215.8 | 458.8 |
-| multi3x3 | 12 | 84 | 80 | 63 | 372.3 | 869.4 |
-| single2x2 | 4 | 100 | 99 | 99 | 23.9 | 64.0 |
-| single2x2 | 6 | 100 | 98 | 99 | 25.9 | 107.2 |
-| single2x2 | 8 | 99 | 97 | 92 | 29.9 | 210.5 |
-| single2x2 | 10 | 98 | 89 | 91 | 41.1 | 368.0 |
-| single2x2 | 12 | 97 | 86 | 87 | 60.4 | 772.2 |
+| multi3x3 | 4 | 89 | 89 | 89 | 53.7 | 64.8 |
+| multi3x3 | 6 | 90 | 89 | 83 | 93.6 | 138.2 |
+| multi3x3 | 8 | 80 | 79 | 66 | 192.7 | 254.2 |
+| multi3x3 | 10 | 76 | 71 | 62 | 308.1 | 521.0 |
+| multi3x3 | 12 | 72 | 68 | 63 | 531.7 | 1101.2 |
+| single2x2 | 4 | 95 | 95 | 94 | 22.4 | 54.2 |
+| single2x2 | 6 | 96 | 95 | 92 | 22.6 | 91.9 |
+| single2x2 | 8 | 93 | 89 | 88 | 25.3 | 168.1 |
+| single2x2 | 10 | 92 | 85 | 85 | 47.7 | 346.7 |
+| single2x2 | 12 | 95 | 83 | 87 | 58.7 | 731.5 |
 
 ### Ladder level that resolved the fault (% of feasible trials)
 
 | fault | failed | L1 | L2 | L3 | L4 |
 | --- | --- | --- | --- | --- | --- |
-| multi3x3 | 5.3 | 85.1 | 5.6 | 1.4 | 2.6 |
-| single2x2 | 5.6 | 90.5 | 2.8 | 1.1 | 0.0 |
+| multi3x3 | 18.0 | 77.6 | 2.7 | 1.0 | 0.7 |
+| single2x2 | 6.0 | 91.0 | 2.3 | 0.6 | 0.2 |
 
 ## Scaling with chip size (8 droplets)
 
 | N | Method | Success % | Median ms | Droplets replanned |
 | --- | --- | --- | --- | --- |
-| 30 | global | 90.0 | 19.0 | 4.17 |
-| 30 | ladder | 95.0 | 4.9 | 2.63 |
-| 30 | naive | 75.0 | 3.0 | 2.17 |
-| 60 | global | 100.0 | 47.1 | 3.72 |
-| 60 | ladder | 100.0 | 15.8 | 2.33 |
-| 60 | naive | 95.0 | 15.7 | 2.26 |
-| 90 | global | 95.0 | 135.2 | 3.39 |
-| 90 | ladder | 100.0 | 32.5 | 2.33 |
-| 90 | naive | 100.0 | 36.2 | 2.33 |
-| 120 | global | 100.0 | 256.5 | 3.12 |
-| 120 | ladder | 100.0 | 73.1 | 2.17 |
-| 120 | naive | 100.0 | 61.0 | 2.17 |
+| 30 | global | 78.3 | 107.2 | 5.14 |
+| 30 | ladder | 82.6 | 38.4 | 2.24 |
+| 30 | naive | 67.4 | 14.0 | 1.87 |
+| 60 | global | 90.7 | 262.5 | 3.96 |
+| 60 | ladder | 90.7 | 80.4 | 2.49 |
+| 60 | naive | 85.2 | 64.9 | 2.39 |
+| 90 | global | 94.4 | 631.9 | 3.25 |
+| 90 | ladder | 94.4 | 125.6 | 2.04 |
+| 90 | naive | 94.4 | 117.8 | 2.04 |
+| 120 | global | 96.3 | 815.2 | 2.5 |
+| 120 | ladder | 96.3 | 217.6 | 1.96 |
+| 120 | naive | 96.3 | 217.2 | 1.96 |
 
-## Ablation (three 3x3 clusters; 30x30/10 and 60x60/12 droplets; paired over 75)
+## Ablation (three 3x3 clusters; 30x30/10 and 60x60/12 droplets; paired over 33)
 
 | Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Ladder (ours) | 100 | 88.0 | 0 | 245.9 | 1847.1 | 4.42 | 90.3 | 3.33 | 14.52 |
-| Ladder w/o closure | 100 | 87.0 | 0 | 276.2 | 1672.9 | 4.47 | 89.8 | 2.69 | 13.99 |
-| Ladder w/o window | 100 | 86.0 | 0 | 281.2 | 1654.1 | 4.36 | 91.3 | 3.00 | 14.03 |
-| L1 then global | 100 | 83.0 | 0 | 281.3 | 1456.0 | 4.49 | 90.0 | 3.07 | 14.44 |
-| Centre-MC detection | 100 | 87.0 | 46 | 171.7 | 1414.6 | 3.51 | 93.5 | 3.15 | 12.27 |
-| Global reroute | 100 | 80.0 | 0 | 536.4 | 1523.4 | 6.83 | 56.9 | 2.83 | 15.84 |
+| Ladder (ours) | 42 | 83.3 | 0 | 352.3 | 1114.8 | 4.26 | 97.4 | 6.15 | 17.03 |
+| Ladder w/o closure | 42 | 83.3 | 0 | 349.1 | 1230.3 | 4.34 | 96.0 | 5.48 | 15.52 |
+| Ladder w/o window | 42 | 83.3 | 0 | 310.3 | 1693.1 | 4.23 | 97.8 | 6.45 | 16.73 |
+| L1 then global | 42 | 83.3 | 0 | 341.4 | 1239.4 | 4.37 | 95.3 | 5.48 | 15.27 |
+| Centre-MC detection | 42 | 92.9 | 27 | 161.1 | 710.8 | 3.03 | 97.1 | 4.97 | 13.12 |
+| Global reroute | 42 | 78.6 | 0 | 644.9 | 2865.6 | 6.76 | 60.8 | 7.70 | 22.58 |
 
 Centre-MC detection misses droplets that only clip the fault with their edge; those droplets keep a route over a dead MC, which the validator then rejects (Invalid plans).
 
@@ -82,14 +83,14 @@ Centre-MC detection misses droplets that only clip the fault with their edge; th
 
 | Latency | Method | Success % | Stuck droplets | Spacing violations | Merge rate | Droplets replanned |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0 | global | 95.0 | 0.0 | 0.0 | 0.0 | 3.16 |
-| 0 | ladder | 100.0 | 0.0 | 0.0 | 0.0 | 1.35 |
-| 1 | global | 95.0 | 0.2 | 0.0 | 0.0 | 3.11 |
-| 1 | ladder | 95.0 | 0.2 | 0.0 | 0.0 | 1.34 |
-| 2 | global | 97.5 | 0.3 | 0.05 | 0.0 | 3.05 |
-| 2 | ladder | 97.5 | 0.3 | 0.05 | 0.0 | 1.36 |
-| 3 | global | 92.5 | 0.3 | 0.1 | 0.05 | 2.86 |
-| 3 | ladder | 95.0 | 0.3 | 0.1 | 0.05 | 1.34 |
+| 0 | global | 96.3 | 0.0 | 0.0 | 0.0 | 3.04 |
+| 0 | ladder | 96.3 | 0.0 | 0.0 | 0.0 | 1.46 |
+| 1 | global | 93.1 | 0.1 | 0.0 | 0.0 | 3.0 |
+| 1 | ladder | 96.6 | 0.1 | 0.0 | 0.0 | 1.39 |
+| 2 | global | 96.7 | 0.23 | 0.03 | 0.0 | 2.79 |
+| 2 | ladder | 96.7 | 0.23 | 0.03 | 0.0 | 1.45 |
+| 3 | global | 96.7 | 0.3 | 0.1 | 0.03 | 2.69 |
+| 3 | ladder | 96.7 | 0.3 | 0.1 | 0.03 | 1.38 |
 
 ## Faults at random locations (three 3x3 clusters)
 
@@ -97,5 +98,5 @@ How often a random-location fault touches no planned route at all. Local repair 
 
 | N | Trials | Faults needing no repair % | Mean affected droplets |
 | --- | --- | --- | --- |
-| 30.0 | 50.0 | 0.0 | 2.12 |
-| 60.0 | 50.0 | 34.0 | 1.18 |
+| 30.0 | 30.0 | 0.0 | 2.47 |
+| 60.0 | 30.0 | 16.7 | 1.4 |

@@ -133,12 +133,41 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 - `makespan_delta`, `soc_delta`, `extra_moves`: cost compared with the pre-fault plan.
 - `level`: the ladder step that solved the fault.
 
-## How this relates to the papers
+## Relation to prior work and comparison scope
 
-- **Elfar et al. TCAD 2023** use 30x30 to 180x180 chips, COVID-PCR / COVID-RAT routing jobs, and faults pre-placed at the start of each episode. We use the same chip-size range, but inject faults **mid-route** and route **many droplets concurrently**.
-- Our `assay` generator only mimics the traffic pattern of those assays (droplets from boundary reservoirs to module sites). It is *not* their exact routing jobs. To use their exact jobs, write them into `Instance`/`Droplet` (start, goal, size) and call `initial_plan`.
-- **Elfar's DRL policy is not included as a baseline**, because it needs their trained model. To add it, wrap their policy as a `method` in `repair.py`: move each affected droplet step by step using the policy, with dead MCs given health 0.
-- An **exact minimum-change repair (ILP/SAT)** for small chips is still TODO. It would give the quality ceiling.
+The primary comparison paper is [Elfar et al., “Deep Reinforcement Learning-Based
+Approach for Efficient and Reliable Droplet Routing on MEDA Biochips,” IEEE
+Transactions on Computer-Aided Design of Integrated Circuits and Systems,
+42(4), 1212–1222 (2023)](https://doi.org/10.1109/TCAD.2022.3194808). It studies
+DRL routing under electrode degradation for a droplet with faults specified
+before execution. This simulator instead studies sudden, permanent electrode
+failures during execution and repairs routes for multiple concurrent droplets.
+The objectives are complementary: DRL can adapt to gradual degradation, while
+the repair ladder targets localized recovery, route preservation, and a global
+fallback when local repair fails.
+
+Across Elfar et al.'s TCAD'22, DATE'22, and TCAD'23 work, the reported bioassays
+include Master-Mix, CEP, Serial Dilution, NuIP, COVID-RAT, and COVID-PCR, with
+chip sizes from 30x30 to 180x180. Reported metrics include success rate, cycle
+count, and completion probability. Our current `assay` generator only mimics
+boundary-reservoir-to-module traffic; it does not reproduce those published
+jobs. The DRL policy and its trained model are also not included.
+Accordingly, current results compare the ladder only with the implemented
+search-based baselines on synthetic instances; they do **not** establish that
+the ladder outperforms Elfar et al. A fair direct comparison requires the
+published assay instances and a runnable DRL baseline, with the fault timing
+and multi-droplet setting reported separately. A useful next step is to reuse
+the published COVID-PCR, COVID-RAT, and Serial Dilution instances and add
+experiments with at least five concurrent droplets.
+
+For background, Elfar et al. also published [“Formal Synthesis of Adaptive
+Droplet Routing for MEDA Biochips” (IEEE TCAD, 2022)](https://doi.org/10.1109/TCAD.2021.3110190)
+and [“Adaptive Droplet Routing for MEDA Biochips via Deep Reinforcement
+Learning” (DATE, 2022)](https://doi.org/10.23919/DATE54114.2022.9774737).
+These related works should not be conflated with the selected TCAD 2023 paper.
+
+An **exact minimum-change repair (ILP/SAT)** for small chips is still TODO. It
+would give the quality ceiling for route-repair methods.
 
 ## Known limitations
 
@@ -163,24 +192,20 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 - Benchmark dependency installation is documented in `requirements.txt`.
 - The benchmark smoke suite and suite-list validation are covered by the test suite.
 
-## Historical baseline results (from `results/summary.md`, 30 trials per configuration)
+## Current synthetic benchmark results
 
-These were generated before reshapes were changed to preserve exact footprint
-area and before the geometric reshape-duration proxy was added. They are
-retained for provenance only and do not characterize the updated model; rerun
-the suites before reporting benchmark results.
+The CSVs, tables, and figures in [`results/`](./results/) were regenerated from
+the current implementation with 30 trials per configuration. The main suite
+contains 1,140 fault scenarios (942 feasible) on 30x30 and 60x60 chips, with
+4-12 droplets and random or assay-like traffic. Success percentages below use
+feasible scenarios only.
 
-Setup: 1,140 mid-route fault scenarios on 30x30 and 60x60 chips, with 4-12 concurrent droplets and random or assay-like traffic.
-
-| | Ladder (ours) | Global reroute | Naive (A0 only) |
+| Fault | Ladder success / median ms / unaffected routes kept | Global success / median ms / unaffected routes kept | Naive success |
 | --- | --- | --- | --- |
-| Success, one 2x2 dead cluster | 98.9% | 94.2% | 94.0% |
-| Success, three 3x3 dead clusters | 94.7% | 89.6% | 77.3% |
-| Median repair time (1x 2x2 / 3x 3x3) | 32.6 / 127.0 ms | 163.8 / 229.2 ms | 30.8 / 86.8 ms |
-| Droplets replanned (1x 2x2 / 3x 3x3) | 1.4 / 3.5 | 3.2 / 4.8 | 1.3 / 3.2 |
-| Unaffected droplets keeping their route | 99.0 / 96.2% | 71.7 / 65.8% | 100% |
+| One 2x2 dead cluster | 94.0% / 30.4 ms / 99.3% | 89.8% / 168.6 ms / 69.8% | 89.1% |
+| Three 3x3 dead clusters | 82.0% / 141.1 ms / 98.4% | 80.0% / 219.0 ms / 63.4% | 73.2% |
 
-- The ladder solves 85-90% of faults at L1. Escalation (L2-L4) is what lifts success above naive, mostly in dense cases: 10-12 droplets, or several clusters on 30x30.
-- **Trade-off:** keeping unaffected routes fixed costs a little schedule length. With three 3x3 clusters, the makespan grows by 3.0 steps for the ladder versus 2.4 for global, measured on trials where every method succeeded.
-- **Ablation:** with centre-MC detection instead of footprint detection, 46 of 87 "successful" repairs were invalid (a droplet's edge crossed a dead MC). Closure and window each add only 1-2 points of success over "L1 then global".
-- Part of the success gap over `global` comes from prioritized planning being incomplete. Re-planning droplets that are already moving is harder than repairing a few of them against fixed routes. The ladder also gets more priority orders in total, because it tries every level.
+These are synthetic benchmark comparisons among the included methods, not
+hardware results or a head-to-head comparison with Elfar et al. The published
+assay jobs and trained DRL policy are not included; see
+[`results/summary.md`](./results/summary.md) for all suites and metrics.
