@@ -77,7 +77,9 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 
 **Fault model**
 - At time `t_f`, one or more clusters of MCs (k x k each) die permanently.
-- From then on, no droplet may step onto a dead MC.
+- From then on, no new route footprint may enter a dead MC. A droplet already
+  covering a failed MC may evacuate its starting footprint, but cannot revisit
+  those cells.
 - A droplet already sitting on dead MCs may leave its starting footprint, but
   cannot revisit those cells after the first transition.
 - Route-only instances can pass ordered, distinct-time faults to `repair_fault_sequence`; simultaneous events are combined, and all previous dead MCs remain unavailable.
@@ -88,7 +90,7 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 - `Operation` declares a single droplet, one module type, a positive processing duration, and predecessor operation IDs.
 - `plan_operations` assigns a compatible usable module, reserves it throughout processing, generates routes, and delays dependent operations until their prerequisites complete. `initial_plan` uses this scheduler when the instance contains operations.
 - If a module region is damaged or unavailable, work may move to another fixed site of the same type if its route and time reservation are feasible. Module locations are not moved.
-- `repair_operation_faults` replans all unfinished operations after each fault, so dependency delays propagate and independent operations are rescheduled rather than held on their old routes. A dependent droplet seeks a safe staging point anywhere on the chip while waiting.
+- `repair_operation_faults` replans all unfinished operations after each fault, so dependency delays propagate and independent operations are rescheduled rather than held on their old routes. A dependency- or resource-delayed droplet seeks a safe staging point anywhere on the chip while waiting.
 - Use `repair_operation_faults` for instances with operations; route-only `repair` rejects them so it cannot silently ignore module and dependency constraints.
 - The default lifecycle keeps the droplet in the chip after an operation; it may proceed to its next operation. A completed droplet physically parked in a module can still block that site.
 - This is a one-droplet-per-operation abstraction. Multi-input/output chemistry, produced-fluid identity, multi-capacity module geometry, and calibrated physical kinetics are not modeled.
@@ -143,7 +145,7 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 - Translation velocity is 1 MC per step for every shape. The geometric reshape-duration proxy is not based on physical calibration; shape-dependent velocity (Shiro / Hamachiyo) is not modelled.
 - Multi-input/output operations, fluid production/consumption, and split/merge chemistry are not simulated.
 - Module sites are fixed and have capacity one. Operation durations are caller-supplied abstractions, not calibrated device timings.
-- If no safe staging point is reachable before its dependency is ready, the scheduler reports the operation plan as infeasible instead of silently leaving the dependent droplet blocking the chip.
+- If no safe staging point is reachable before a dependency or resource becomes available, the scheduler reports the operation plan as infeasible instead of silently leaving the waiting droplet blocking the chip.
 - Multiple fault events are supported only when each new event occurs after the previous detection window; overlapping windows are rejected explicitly.
 - The relaxed-path conflict closure is a heuristic: it looks at one fault-avoiding path, not all of them.
 - A global replan can sometimes *shorten* the makespan below the original plan, because the original prioritized plan is suboptimal. The ladder keeps unaffected routes as they are, so it does not get that benefit.
@@ -155,6 +157,9 @@ written to `benchmarks/results/`. The original experiment runner remains availab
 - Mid-route occupancy reservations now use the path's absolute start time instead of reserving from time zero.
 - Unreachable relocated goals are explicitly marked as affected rather than silently retained as blocked goals.
 - A stuck droplet is not added as a fixed occupancy reservation during replanning.
+- Every droplet shape is checked for nominal-area conservation; the geometric reshape-duration proxy is used consistently by routing, occupancy, fault handling, and validation.
+- Operation repair uses compatible module reassignment, processing reservations, dependency propagation, and chip-wide safe staging. Route-only repair rejects operation instances.
+- Repeated permanent faults are accumulated; overlapping detection windows are rejected.
 - Benchmark dependency installation is documented in `requirements.txt`.
 - The benchmark smoke suite and suite-list validation are covered by the test suite.
 

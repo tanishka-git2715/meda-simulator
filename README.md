@@ -23,6 +23,7 @@ The implementation and benchmark suite are under
 - Exact-area-preserving rectangular droplet reshapes
 - Geometry-based, duration-aware reshape routing with transition reservations
 - Fixed module sites with compatible operation scheduling and dependency-aware routes
+- Repeated permanent fault handling with explicit detection-window limits
 - Static and dynamic fluidic-spacing constraints
 - Mid-route 2x2 and 3x3 electrode-fault injection
 - Detection latency and stuck-droplet simulation
@@ -79,8 +80,8 @@ python analyze.py --res results
 
 The historical generated experiment summary is in
 [`meda-repair/results/summary.md`](./meda-repair/results/summary.md). It predates the
-equal-area reshape catalog; rerun the benchmarks before using those figures to
-characterize the updated model and geometric reshape-duration proxy.
+equal-area reshape catalog and geometric reshape-duration proxy; rerun the
+benchmarks before using those figures to characterize the updated model.
 
 ## Repair methods
 
@@ -100,7 +101,9 @@ characterize the updated model and geometric reshape-duration proxy.
   individual droplets and prioritized planning for sets.
 - [The operation scheduler](./meda-repair/meda_repair/operations.py) assigns
   compatible fixed module sites, reserves processing intervals, propagates
-  dependencies, and reschedules unfinished operations after fault events.
+  dependencies, stages waiting droplets at safe chip locations, and reschedules
+  unfinished operations after fault events. Operation instances must use the
+  operation-aware repair API; route-only repair rejects them.
 - [The validator](./meda-repair/meda_repair/validate.py) independently checks
   bounds, movement, dead electrodes, and static/dynamic spacing.
 - [The repair module](./meda-repair/meda_repair/repair.py) compares the ladder
@@ -143,7 +146,8 @@ The test suite currently contains 24 correctness and regression tests. It covers
 - Benchmark suite coverage
 - Absolute-time occupancy reservations
 - Exact-area reshaping and geometry-based reshape durations
-- Operation dependencies, compatible module reassignment, resource reservations, and sequential faults
+- Operation dependencies, safe staging, compatible module reassignment,
+  resource reservations, repeated faults, and failed-cell evacuation
 
 Run all tests:
 
@@ -161,12 +165,16 @@ available in [`meda-repair/README.md`](./meda-repair/README.md).
 
 - Exact published assay routing jobs are not included.
 - Elfar's DRL policy is not bundled because no trained model is present.
-- Velocity is uniform for every droplet shape.
-- Reshape durations use a geometric proxy based on dimension changes; they are not calibrated hardware timings.
+- Translation velocity is 1 MC per time step. Reshape duration is
+  `ceil((|width change| + |height change|) / 2)`, with a minimum of one step;
+  this geometric proxy is not calibrated hardware timing.
 - Multi-droplet mixing/splitting/merging chemistry, incubation, and real fluid dynamics are not simulated.
-- Faults may be queued at distinct times, but a new fault during an unresolved detection-latency window is not modeled.
+- Faults are permanent and cumulative. Simultaneous events are combined; a
+  later fault must occur strictly after the prior detection window ends.
 - Module regions are fixed, single-capacity resources; multi-capacity modules and physical operation kinetics are not calibrated.
-- Multi-input/output operations and fluid production/consumption are not modeled; operation tasks use one droplet each and caller-supplied durations.
+- Operation tasks use one droplet each and caller-supplied durations.
+  Multi-input/output operations, fluid production/consumption, and physical
+  chemistry are not modeled.
 - Prioritized planning is not complete.
 - Exact minimum-change ILP/SAT repair is not implemented.
 - Results are from synthetic instances and should not be interpreted as hardware guarantees.
