@@ -88,6 +88,12 @@ def make_instance(kind: str, N: int, n_droplets: int, seed: int, allow_reshape: 
 
 
 def initial_plan(inst: Instance, rng: random.Random, restarts: int = 8) -> Optional[Plan]:
+    if inst.operations:
+        from .operations import plan_operations
+
+        schedule = plan_operations(inst)
+        return schedule.plan if schedule.success else None
+
     shapes = {d.id: d.shapes for d in inst.droplets}
     starts = {d.id: d.start for d in inst.droplets}
     goals = {d.id: d.goal for d in inst.droplets}

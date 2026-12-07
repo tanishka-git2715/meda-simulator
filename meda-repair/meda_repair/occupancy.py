@@ -5,7 +5,7 @@ from typing import Dict, Iterable, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .model import GAP, Path, rect_of
+from .model import GAP, Path, State, rect_of, reshape_duration
 
 
 class Occupancy:
@@ -40,6 +40,12 @@ class Occupancy:
         for t in range(start + 1, min(path.end + 1, T)):
             st = path.at(t)
             if st != cur:
+                if st[2] != cur[2]:
+                    duration = reshape_duration(shapes[cur[2]], shapes[st[2]])
+                    transition_start = max(start, t - duration + 1)
+                    x0, y0, x1, y1 = rect_of(shapes, st)
+                    if transition_start < t:
+                        self.occ[transition_start:t, x0:x1, y0:y1] += sign
                 runs.append((ta, t, cur))
                 cur, ta = st, t
         runs.append((ta, T, cur))
@@ -152,6 +158,24 @@ class MaskCache:
             self._okfirst[key] = m
         return m
 
+    def reshape_ok(self, t: int, old: State, new: State, duration: int,
+                   first_exempt: bool = False) -> bool:
+        """Check the old/new footprint union throughout a reshape interval."""
+        ox, oy, os = old
+        nx, ny, ns = new
+        for offset in range(1, duration + 1):
+            tick = t + offset
+            first = first_exempt and offset == 1
+            for x, y, shape in ((ox, oy, os), (nx, ny, ns)):
+                if not self.free_np(tick, shape)[x, y]:
+                    return False
+                if not first and not self.free_np(tick - 1, shape)[x, y]:
+                    return False
+                if tick > self.t_block and not self.blockfree[shape][x, y]:
+                    if shape == ns or not first_exempt:
+                        return False
+        return True
+
     def goal_clear_from(self, goal, t0: int) -> Optional[int]:
         """Earliest time >= t0 from which the goal's expanded footprint stays
         clear forever; None if it is never clear (occupied at the horizon)."""
@@ -164,6 +188,24 @@ class MaskCache:
             return None
         bad = np.nonzero(col[t0:])[0]
         return t0 + int(bad[-1]) + 1 if len(bad) else t0
+
+    def goal_clear_times(
+        self, shape: int, t0: int, clear_through: Optional[int] = None
+    ) -> np.ndarray:
+        """Return earliest clear times, permanently or through a finite deadline."""
+        nx, ny = self.dims[shape]
+        earliest = np.zeros((nx, ny), dtype=np.int32)
+        if t0 >= self.o.T:
+            earliest.fill(-1)
+            return earliest
+        end = self.o.T - 1 if clear_through is None else min(clear_through, self.o.T - 1)
+        last_bad = np.full((nx, ny), -1, dtype=np.int32)
+        for tick in range(max(t0, 0), end + 1):
+            free = self.free_np(tick, shape)
+            last_bad[~free] = tick
+        earliest[:] = np.maximum(last_bad + 1, t0)
+        earliest[earliest > end] = -1
+        return earliest
 
     def goal_blocked(self, goal) -> bool:
         gx, gy, gs = goal

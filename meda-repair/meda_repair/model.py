@@ -10,12 +10,13 @@ Conventions
   (Chebyshev) at the same time step (static) and across consecutive time
   steps (dynamic), otherwise they may merge unintentionally.
 * Moves: 8-neighbour step (MEDA allows diagonal moves), wait, or reshape in
-  place (MEDA can change a droplet's aspect ratio).
+  place (MEDA can change a droplet's aspect ratio). Translation and reshape
+  durations are handled by the planner.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Sequence, Tuple
 
 GAP = 1  # minimum spacing (in MCs) between two droplets
 
@@ -28,13 +29,30 @@ MOVES_8 = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]  # includes (0,0)
 def shapes_for(size: int, allow_reshape: bool = True) -> List[Tuple[int, int]]:
     """Shape list for a droplet whose nominal footprint is size x size.
 
-    Reshaped variants keep roughly the same area (a MEDA droplet can be
-    elongated to pass through narrow gaps). Index 0 is the nominal shape.
+    Every shape has exactly the nominal footprint area. Index 0 is the nominal
+    shape; the remaining factor pairs are ordered by aspect-ratio difference.
     """
     a = size
+    if a < 1:
+        raise ValueError("droplet size must be positive")
     if not allow_reshape or a < 3:
         return [(a, a)]
-    return [(a, a), (a - 1, a + 2), (a + 2, a - 1)]
+    area = a * a
+    alternatives = []
+    for width in range(1, area + 1):
+        if area % width == 0:
+            height = area // width
+            if width != a or height != a:
+                alternatives.append((width, height))
+    alternatives.sort(key=lambda shape: (abs(shape[0] - shape[1]), shape))
+    return [(a, a), *alternatives]
+
+
+def reshape_duration(old: Tuple[int, int], new: Tuple[int, int]) -> int:
+    """Geometric proxy duration: one step per half-unit of dimension change."""
+    if old == new:
+        return 0
+    return max(1, (abs(old[0] - new[0]) + abs(old[1] - new[1]) + 1) // 2)
 
 
 def reshape_anchor(x: int, y: int, old: Tuple[int, int], new: Tuple[int, int]) -> Tuple[int, int]:
@@ -76,7 +94,7 @@ def rect_hits_cells(r: Rect, cells) -> bool:
 
 
 def legal_step(shapes, a: State, b: State) -> bool:
-    """True if b is reachable from a in one time step."""
+    """True if b is the next spatial state after a move or reshape."""
     if a[2] == b[2]:
         return abs(a[0] - b[0]) <= 1 and abs(a[1] - b[1]) <= 1
     ax, ay = reshape_anchor(a[0], a[1], shapes[a[2]], shapes[b[2]])
@@ -90,6 +108,35 @@ class Droplet:
     shapes: List[Tuple[int, int]]
     start: State
     goal: State
+
+    def __post_init__(self):
+        if self.size < 1:
+            raise ValueError("droplet size must be positive")
+        if not self.shapes or any(w < 1 or h < 1 for w, h in self.shapes):
+            raise ValueError("droplet shapes must be non-empty with positive dimensions")
+        if len(set(self.shapes)) != len(self.shapes):
+            raise ValueError("droplet shapes must be unique")
+        if any(w * h != self.size * self.size for w, h in self.shapes):
+            raise ValueError("every droplet shape must conserve its nominal footprint area")
+        if not (0 <= self.start[2] < len(self.shapes) and 0 <= self.goal[2] < len(self.shapes)):
+            raise ValueError("start and goal shape indices must refer to an available shape")
+
+
+@dataclass(frozen=True)
+class ModuleSite:
+    id: str
+    module_type: str
+    region: Rect
+    capacity: int = 1
+
+
+@dataclass(frozen=True)
+class Operation:
+    id: str
+    droplet_id: int
+    module_type: str
+    duration: int
+    dependencies: Tuple[str, ...] = ()
 
 
 @dataclass
@@ -136,6 +183,8 @@ class Instance:
     droplets: List[Droplet]
     T_cap: int  # planning horizon (absolute time steps)
     name: str = ""
+    modules: List[ModuleSite] = field(default_factory=list)
+    operations: List[Operation] = field(default_factory=list)
 
     def by_id(self) -> Dict[int, Droplet]:
         return {d.id: d for d in self.droplets}

@@ -20,7 +20,9 @@ The implementation and benchmark suite are under
 ## Key features
 
 - 8-neighbour droplet movement, waiting, and in-place reshaping
-- 3x3 and 4x4 droplet shapes with elongated variants
+- Exact-area-preserving rectangular droplet reshapes
+- Geometry-based, duration-aware reshape routing with transition reservations
+- Fixed module sites with compatible operation scheduling and dependency-aware routes
 - Static and dynamic fluidic-spacing constraints
 - Mid-route 2x2 and 3x3 electrode-fault injection
 - Detection latency and stuck-droplet simulation
@@ -75,8 +77,10 @@ python experiments.py --suite all --trials 10 --workers 4
 python analyze.py --res results
 ```
 
-The full generated experiment summary is in
-[`meda-repair/results/summary.md`](./meda-repair/results/summary.md).
+The historical generated experiment summary is in
+[`meda-repair/results/summary.md`](./meda-repair/results/summary.md). It predates the
+equal-area reshape catalog; rerun the benchmarks before using those figures to
+characterize the updated model and geometric reshape-duration proxy.
 
 ## Repair methods
 
@@ -94,6 +98,9 @@ The full generated experiment summary is in
   shapes, paths, states, and movement.
 - [The planner](./meda-repair/meda_repair/planner.py) uses space-time A* for
   individual droplets and prioritized planning for sets.
+- [The operation scheduler](./meda-repair/meda_repair/operations.py) assigns
+  compatible fixed module sites, reserves processing intervals, propagates
+  dependencies, and reschedules unfinished operations after fault events.
 - [The validator](./meda-repair/meda_repair/validate.py) independently checks
   bounds, movement, dead electrodes, and static/dynamic spacing.
 - [The repair module](./meda-repair/meda_repair/repair.py) compares the ladder
@@ -101,9 +108,12 @@ The full generated experiment summary is in
 - [The metrics module](./meda-repair/meda_repair/metrics.py) records success,
   validity, runtime, route changes, makespan, sum-of-costs, and extra moves.
 
-## Measured outcomes
+## Historical baseline outcomes
 
-From the existing 1,140-scenario main benchmark:
+These figures are from the existing 1,140-scenario main benchmark, generated
+before the exact-area reshape correction and geometric reshape-duration proxy.
+They are retained for provenance and must be refreshed before characterizing
+the updated model.
 
 | Fault | Ladder success | Global success | Naive success |
 | --- | ---: | ---: | ---: |
@@ -122,7 +132,7 @@ These are synthetic-benchmark results, not hardware measurements.
 
 ## Testing
 
-The test suite currently contains 9 correctness and regression tests. It covers:
+The test suite currently contains 24 correctness and regression tests. It covers:
 
 - Straight-line and blocked-cell routing
 - Fluidic spacing
@@ -132,6 +142,8 @@ The test suite currently contains 9 correctness and regression tests. It covers:
 - Unaffected-route preservation
 - Benchmark suite coverage
 - Absolute-time occupancy reservations
+- Exact-area reshaping and geometry-based reshape durations
+- Operation dependencies, compatible module reassignment, resource reservations, and sequential faults
 
 Run all tests:
 
@@ -150,7 +162,11 @@ available in [`meda-repair/README.md`](./meda-repair/README.md).
 - Exact published assay routing jobs are not included.
 - Elfar's DRL policy is not bundled because no trained model is present.
 - Velocity is uniform for every droplet shape.
-- Mixing, splitting, merging, incubation, and real fluid dynamics are not simulated.
+- Reshape durations use a geometric proxy based on dimension changes; they are not calibrated hardware timings.
+- Multi-droplet mixing/splitting/merging chemistry, incubation, and real fluid dynamics are not simulated.
+- Faults may be queued at distinct times, but a new fault during an unresolved detection-latency window is not modeled.
+- Module regions are fixed, single-capacity resources; multi-capacity modules and physical operation kinetics are not calibrated.
+- Multi-input/output operations and fluid production/consumption are not modeled; operation tasks use one droplet each and caller-supplied durations.
 - Prioritized planning is not complete.
 - Exact minimum-change ILP/SAT repair is not implemented.
 - Results are from synthetic instances and should not be interpreted as hardware guarantees.

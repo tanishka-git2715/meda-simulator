@@ -178,6 +178,10 @@ def _affected(prob: RepairProblem, cfg: RepairConfig) -> Set[int]:
 
 def repair(prob: RepairProblem, method: str, cfg: Optional[RepairConfig] = None,
            seed: int = 0) -> RepairResult:
+    if prob.inst.operations:
+        raise ValueError(
+            "operation instances must use repair_operation_faults so module and dependency constraints are preserved"
+        )
     cfg = cfg or RepairConfig()
     rng = random.Random(seed)
     stats = PlanStats()

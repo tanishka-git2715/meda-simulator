@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 
 from .model import (GAP, Instance, Path, Plan, State, cheb_rect_dist, expand, in_bounds,
-                    overlap, rect_hits_cells, rect_of, makespan)
+                    overlap, rect_hits_cells, rect_of, makespan, reshape_duration)
+
+if TYPE_CHECKING:
+    from .repair import RepairConfig, RepairResult
 
 
 @dataclass
@@ -23,6 +26,18 @@ class Fault:
         return (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
 
 
+def _reshape_targets(shapes, path: Path) -> Dict[int, List[State]]:
+    targets: Dict[int, List[State]] = {}
+    for finish in range(path.t0 + 1, path.end + 1):
+        old, new = path.at(finish - 1), path.at(finish)
+        if old[2] == new[2]:
+            continue
+        duration = reshape_duration(shapes[old[2]], shapes[new[2]])
+        for tick in range(finish - duration + 1, finish):
+            targets.setdefault(tick, []).append(new)
+    return targets
+
+
 def inject_fault(inst: Instance, plan: Plan, rng: random.Random, mode: str = "on_path",
                  size: int = 1, t_range=(0.15, 0.6), n_faults: int = 1) -> Fault:
     """Sudden hard fault: n_faults clusters of size x size MCs fail at time t_f.
@@ -32,6 +47,7 @@ def inject_fault(inst: Instance, plan: Plan, rng: random.Random, mode: str = "on
     random:  uniformly random locations (may affect nobody).
     """
     shapes = {d.id: d.shapes for d in inst.droplets}
+    reshape_targets = {d: _reshape_targets(shapes[d], p) for d, p in plan.items()}
     ms = makespan(plan)
     lo = max(1, int(t_range[0] * ms))
     hi = max(lo + 1, int(t_range[1] * ms))
@@ -46,7 +62,8 @@ def inject_fault(inst: Instance, plan: Plan, rng: random.Random, mode: str = "on
                 d = rng.choice(moving)
                 p = plan[d]
                 t = rng.randint(t_f + 1, p.end)
-                x0, y0, x1, y1 = rect_of(shapes[d], p.at(t))
+                candidates = [p.at(t), *reshape_targets[d].get(t, ())]
+                x0, y0, x1, y1 = rect_of(shapes[d], rng.choice(candidates))
                 cx, cy = rng.randrange(x0, x1), rng.randrange(y0, y1)
             else:
                 cx, cy = rng.randrange(0, inst.W), rng.randrange(0, inst.H)
@@ -72,6 +89,7 @@ def execute_until_detection(inst: Instance, plan: Plan, fault: Fault, latency: i
     Returns (t_d, states at t_d, stuck ids, number of spacing violations, merged?).
     """
     shapes = {d.id: d.shapes for d in inst.droplets}
+    reshape_targets = {d: _reshape_targets(shapes[d], p) for d, p in plan.items()}
     t_d = fault.t_f + latency
     state = {d: p.at(fault.t_f) for d, p in plan.items()}
     stuck: Set[int] = set()
@@ -86,7 +104,13 @@ def execute_until_detection(inst: Instance, plan: Plan, fault: Fault, latency: i
             nxt = p.at(t)
             cur_cells = _cells_of(rect_of(shapes[d], state[d]))
             new_dead = [c for c in fault.cells if c not in cur_cells]
-            if nxt != state[d] and rect_hits_cells(rect_of(shapes[d], nxt), new_dead):
+            target_hit = any(
+                rect_hits_cells(rect_of(shapes[d], target), new_dead)
+                for target in reshape_targets[d].get(t, ())
+            )
+            if target_hit or (
+                nxt != state[d] and rect_hits_cells(rect_of(shapes[d], nxt), new_dead)
+            ):
                 stuck.add(d)
                 new[d] = state[d]
             else:
@@ -166,6 +190,70 @@ class RepairProblem:
         return [d.id for d in self.inst.droplets]
 
 
+@dataclass
+class FaultSequenceResult:
+    success: bool
+    paths: Optional[Plan]
+    repairs: List["RepairResult"] = field(default_factory=list)
+    failure_index: Optional[int] = None
+    error: Optional[str] = None
+
+
+def repair_fault_sequence(
+    inst: Instance,
+    plan: Plan,
+    faults: List[Fault],
+    method: str = "ladder",
+    latency: int = 0,
+    cfg: Optional["RepairConfig"] = None,
+    seed: int = 0,
+) -> FaultSequenceResult:
+    """Repair a route plan across ordered, non-overlapping fault events."""
+    from .repair import repair
+
+    if latency < 0:
+        raise ValueError("latency must be non-negative")
+    current_plan = plan
+    current_time = 0
+    failed_cells = set()
+    repairs = []
+    grouped: Dict[int, set] = {}
+    for fault in faults:
+        if fault.t_f < 0 or not fault.cells or any(
+            not (0 <= x < inst.W and 0 <= y < inst.H) for x, y in fault.cells
+        ):
+            raise ValueError("fault events require a non-negative time and in-bounds cells")
+        grouped.setdefault(fault.t_f, set()).update(fault.cells)
+
+    for index, fault_time in enumerate(sorted(grouped)):
+        cells = grouped[fault_time]
+        if index > 0 and fault_time <= current_time:
+            return FaultSequenceResult(
+                False,
+                current_plan,
+                repairs,
+                index,
+                "fault detection windows overlap; choose a later fault time",
+            )
+        failed_cells.update(cells)
+        event = Fault(fault_time, sorted(failed_cells))
+        problem = build_problem(inst, current_plan, event, latency)
+        result = repair(problem, method, cfg=cfg, seed=seed + index)
+        repairs.append(result)
+        if not result.success or result.paths is None:
+            return FaultSequenceResult(
+                False,
+                current_plan,
+                repairs,
+                index,
+                f"route repair failed for fault event at t={fault_time}",
+            )
+        current_plan = result.paths
+        current_time = fault_time + latency
+
+    return FaultSequenceResult(True, current_plan, repairs)
+
+
 def build_problem(inst: Instance, plan: Plan, fault: Fault, latency: int = 0) -> RepairProblem:
     shapes = {d.id: d.shapes for d in inst.droplets}
     t_d, starts, stuck, viol, merged = execute_until_detection(inst, plan, fault, latency)
@@ -189,6 +277,15 @@ def build_problem(inst: Instance, plan: Plan, fault: Fault, latency: int = 0) ->
             continue
         suf = p.suffix(t_d)
         remaining[d] = suf
+        if rect_hits_cells(rect_of(shapes[d], starts[d]), fault.cells):
+            A0.add(d)
+        for t in range(max(t_d + 1, p.t0 + 1), p.end + 1):
+            previous, current = p.at(t - 1), p.at(t)
+            if previous[2] != current[2]:
+                duration = reshape_duration(shapes[d][previous[2]], shapes[d][current[2]])
+                if t - duration < t_d < t:
+                    A0.add(d)
+                break
         if d in goal_moved:
             continue
         # does the rest of its route (incl. parking) step onto a dead MC?
@@ -212,7 +309,7 @@ def build_problem(inst: Instance, plan: Plan, fault: Fault, latency: int = 0) ->
         own = _cells_of(rect_of(shapes[d.id], starts[d.id]))
         ex = frozenset(c for c in fault.cells if c in own)
         exempt_cells[d.id] = ex
-        blocked_per[d.id] = blocked_mask_of(inst, [c for c in fault.cells if c not in ex])
+        blocked_per[d.id] = blocked_mask_of(inst, fault.cells)
     prob = RepairProblem(inst, plan, fault, t_d, starts, goals, remaining, stuck, goal_moved,
                          A0, blocked_mask_of(inst, fault.cells), exempt_cells, blocked_per,
                          True, exempt_ids, exempt_pairs, viol, merged)
