@@ -207,6 +207,18 @@ and [“Adaptive Droplet Routing for MEDA Biochips via Deep Reinforcement
 Learning” (DATE, 2022)](https://doi.org/10.23919/DATE54114.2022.9774737).
 These related works should not be conflated with the selected TCAD 2023 paper.
 
+### Published results (context only)
+
+The cited papers study different tasks and benchmarks. Their reported results
+provide literature context, not head-to-head measurements against this
+simulator.
+
+| Paper | Result reported by the authors | Setting |
+| --- | --- | --- |
+| [Shiro et al. (2022)](https://doi.org/10.3390/bios12050277) | 70.8% average reduction in required chip size | Chip-size minimization with droplet splitting; no online fault recovery |
+| [Elfar et al. (2023)](https://doi.org/10.1109/TCAD.2022.3194808) | Fewer clock cycles and shorter execution time than their baseline; validated on fabricated prototype biochips | Health-aware MEDA routing, not multi-droplet online repair after an unexpected fault |
+| [Li et al. (2022), MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266) | Solved 80% of instances in the largest-agent-count class of its random-scenario benchmark within five minutes; near-optimal on most instances | General MAPF benchmark, without MEDA droplet geometry or electrode failures |
+
 An **exact minimum-change repair (ILP/SAT)** for small chips is still TODO. It
 would give the quality ceiling for route-repair methods.
 
@@ -269,4 +281,7 @@ median runtime, similar success to Ladder Repair for one 2x2 fault, and
 slightly higher success for three 3x3 faults. It is not the paper's original
 Moving AI benchmark implementation, and the paper's published 80% result is
 not transferred to these MEDA scenarios. The per-method tables and paired
-metrics are in [`results/summary.md`](./results/summary.md).
+metrics are in [`results/summary.md`](./results/summary.md). Three invalid
+MAPF-LNS2 plans found during validation were rerun with the corrected
+validator and recorded as failures; the remaining trials were not rerun after
+the fix.

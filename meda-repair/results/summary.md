@@ -53,6 +53,7 @@ The project-specific controls are internal heuristics. The separate foundation s
 
 1140 matched fault scenarios (942 feasible), using the same seeds, initial plans, fault locations, and MEDA validator for all methods.
 The adapter uses conflict-focused large-neighborhood replanning followed by sum-of-costs improvement with prioritized planning. It is not the paper's original MAPF benchmark implementation.
+Three invalid MAPF-LNS2 plans found during validation were rerun with the corrected validator and recorded as failures; the remaining trials were not rerun after the fix.
 
 ### one 2x2 cluster (paired successful trials: 474)
 

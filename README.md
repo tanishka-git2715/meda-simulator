@@ -216,11 +216,30 @@ one 2x2 fault and slightly higher success on three 3x3 faults. These are
 results for this MEDA adaptation, not the paper's original Moving AI
 benchmark implementation or its published 80% result.
 
+The three invalid MAPF-LNS2 plans found during validation were rerun with the
+corrected validator and recorded as failures. The remaining trials were not
+rerun, so these results are not a complete post-fix rerun of all 1,140
+scenarios.
+
+### Published-paper results (context only)
+
+These figures come from different tasks and benchmarks; they are not
+head-to-head comparisons with this simulator.
+
+| Paper | Reported result | Why it is not directly comparable |
+| --- | --- | --- |
+| Shiro et al. (2022) | 70.8% average reduction in required chip size, using droplet splitting | Chip-size minimization; splitting and online fault recovery are not modeled here |
+| Elfar et al. (2023) | Fewer clock cycles and shorter execution time than their baseline; validated on prototype biochips | Health-aware MEDA routing, not multi-droplet repair after an unexpected fault |
+| Li et al. (2022), MAPF-LNS2 | Solved 80% of the largest-agent-count class of random MAPF instances within five minutes; near-optimal on most instances | Standard MAPF benchmark, without MEDA droplet footprints or electrode failures |
+
 The main-suite tables above are synthetic comparisons among implemented
 methods, not hardware measurements or a direct comparison with [Elfar et
 al.'s TCAD 2023 paper](https://doi.org/10.1109/TCAD.2022.3194808). The
 published assay instances and trained DRL policy are not included, so these
-results do not support claims of superiority over that paper.
+results do not support claims of superiority over that paper. Sources:
+[Shiro et al.](https://doi.org/10.3390/bios12050277),
+[Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808), and
+[Li et al.](https://doi.org/10.1609/aaai.v36i9.21266).
 
 ## Testing
 
