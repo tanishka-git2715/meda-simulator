@@ -9,8 +9,10 @@ ladder        Proposed escalating local repair:
 global        Replan every droplet from the detection time.
 naive         Replan only A0, one priority order, no escalation.
 fixed_window  Replan A0 plus all droplets passing within R MCs of the fault.
-lns           MAPF-LNS-style: A0 plus a random proximity-weighted neighbourhood,
+lns           Project-specific: A0 plus a random proximity-weighted neighbourhood,
               re-sampled for a fixed number of iterations (no global fallback).
+mapf_lns2     Fault-adapted MAPF-LNS2: repair conflict neighborhoods, then improve
+              sum of costs while retaining a valid solution.
 """
 from __future__ import annotations
 
@@ -20,9 +22,11 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from .faults import RepairProblem
-from .model import (GAP, Path, Plan, cheb_rect_dist, expand, makespan, overlap, rect_of, same_route)
+from .model import (GAP, Path, Plan, cheb_rect_dist, expand, makespan, overlap, rect_of,
+                    reshape_duration, same_route)
 from .occupancy import Occupancy
 from .planner import PlanStats, plan_relaxed, plan_set
+from .validate import check_plan
 
 
 @dataclass
@@ -34,6 +38,8 @@ class RepairConfig:
     fixed_radius: int = 8          # fixed_window baseline
     lns_iters: int = 10
     lns_size: int = 4
+    mapf_lns2_iters: int = 20
+    mapf_lns2_size: int = 4
     max_expansions: int = 150_000
     # ablation switches for the ladder
     use_closure: bool = True
@@ -56,13 +62,14 @@ class RepairResult:
 
 # ---------------------------------------------------------------- helpers
 
-def _fixed_occupancy(prob: RepairProblem, fixed: Sequence[int]) -> Occupancy:
+def _fixed_occupancy(prob: RepairProblem, fixed: Sequence[int], paths=None) -> Occupancy:
     inst = prob.inst
     occ = Occupancy(inst.W, inst.H, inst.T_cap)
     sh = prob.shapes
     for d in fixed:
-        if prob.remaining[d] is not None:
-            occ.add(sh[d], prob.remaining[d])
+        path = (prob.remaining if paths is None else paths)[d]
+        if path is not None:
+            occ.add(sh[d], path)
     return occ
 
 
@@ -103,16 +110,155 @@ def _try_set(prob: RepairProblem, S: Set[int], k: int, rng: random.Random, cfg: 
     return None, failed
 
 
-def _paths_conflict(sh_a, pa: Path, sh_b, pb: Path, t_from: int) -> bool:
+def _path_footprints(shapes, path: Path, t_from: int, end: int):
+    footprints = {
+        t: [rect_of(shapes, path.at(t))]
+        for t in range(t_from, end + 1)
+    }
+    for t in range(max(path.t0 + 1, t_from + 1), min(path.end, end) + 1):
+        previous, current = path.at(t - 1), path.at(t)
+        if previous[2] == current[2]:
+            continue
+        duration = reshape_duration(shapes[previous[2]], shapes[current[2]])
+        transition_start = t - duration
+        target = rect_of(shapes, current)
+        for tick in range(max(t_from + 1, transition_start + 1), min(t, end + 1)):
+            footprints[tick].append(target)
+    return footprints
+
+
+def _paths_conflict(sh_a, pa: Path, sh_b, pb: Path, t_from: int,
+                    first_exempt: bool = False) -> bool:
     end = max(pa.end, pb.end, t_from) + 1
+    a = _path_footprints(sh_a, pa, t_from, end)
+    b = _path_footprints(sh_b, pb, t_from, end)
     for t in range(t_from + 1, end + 1):
-        ra, rb = rect_of(sh_a, pa.at(t)), rect_of(sh_b, pb.at(t))
-        if overlap(expand(ra, GAP), rb):
+        current_a, current_b = a[t], b[t]
+        if any(overlap(expand(ra, GAP), rb)
+               for ra in current_a for rb in current_b):
             return True
-        if overlap(expand(ra, GAP), rect_of(sh_b, pb.at(t - 1))) or \
-                overlap(expand(rect_of(sh_a, pa.at(t - 1)), GAP), rb):
+        if t == t_from + 1 and first_exempt:
+            continue
+        if any(overlap(expand(ra, GAP), rb)
+               for ra in current_a for rb in b[t - 1]) or any(
+                   overlap(expand(ra, GAP), rb)
+                   for ra in a[t - 1] for rb in current_b
+               ):
             return True
     return False
+
+
+def _conflict_pairs(prob: RepairProblem, paths: Plan) -> Set[Tuple[int, int]]:
+    pairs = set()
+    for i, a in enumerate(prob.ids):
+        for b in prob.ids[i + 1:]:
+            if _paths_conflict(
+                prob.shapes[a], paths[a], prob.shapes[b], paths[b], prob.t_d,
+                first_exempt=frozenset((a, b)) in prob.exempt_pairs,
+            ):
+                pairs.add((a, b))
+    return pairs
+
+
+def _conflict_graph(ids: Sequence[int], pairs: Set[Tuple[int, int]]) -> Dict[int, Set[int]]:
+    graph = {d: set() for d in ids}
+    for a, b in pairs:
+        graph[a].add(b)
+        graph[b].add(a)
+    return graph
+
+
+def _mapf_lns2_neighborhood(ids: Sequence[int], graph: Dict[int, Set[int]], size: int,
+                           rng: random.Random) -> Set[int]:
+    size = min(size, len(ids))
+    edges = [(a, b) for a in ids for b in sorted(graph[a]) if a < b]
+    if not edges:
+        return set(rng.sample(sorted(ids), size))
+
+    a, b = rng.choice(edges)
+    selected = {a}
+    if size > 1:
+        selected.add(b)
+    while len(selected) < size:
+        frontier = set().union(*(graph[d] for d in selected)) - selected
+        candidates = frontier or (set(ids) - selected)
+        if not candidates:
+            break
+        selected.add(rng.choice(sorted(candidates)))
+    return selected
+
+
+def _mapf_lns2_replan(prob: RepairProblem, paths: Plan, selected: Set[int],
+                      rng: random.Random, cfg: RepairConfig, stats: PlanStats,
+                      res: RepairResult) -> Optional[Plan]:
+    fixed = [d for d in prob.ids if d not in selected]
+    base = _fixed_occupancy(prob, fixed, paths)
+    order = rng.sample(sorted(selected), len(selected))
+    res.attempts += 1
+    replanned, _ = plan_set(
+        prob.shapes, order, prob.starts, prob.goals, prob.t_d, base,
+        prob.blocked_per, prob.fault.t_f, first_exempt=prob.exempt_ids,
+        max_expansions=cfg.max_expansions, stats=stats,
+    )
+    if replanned is None:
+        return None
+    candidate = dict(paths)
+    candidate.update(replanned)
+    return candidate
+
+
+def _repair_mapf_lns2(prob: RepairProblem, cfg: RepairConfig, rng: random.Random,
+                      stats: PlanStats, res: RepairResult) -> Optional[Plan]:
+    paths: Plan = {}
+    affected = _affected(prob, cfg)
+    for d in prob.ids:
+        if d not in affected and prob.remaining[d] is not None:
+            paths[d] = prob.remaining[d]
+            continue
+        path = plan_relaxed(
+            prob.shapes[d], prob.starts[d], prob.goals[d], prob.t_d,
+            prob.inst.W, prob.inst.H, prob.inst.T_cap, prob.blocked_per[d],
+            prob.fault.t_f, stats=stats,
+        )
+        if path is None:
+            return None
+        paths[d] = path
+
+    pairs = _conflict_pairs(prob, paths)
+    for _ in range(cfg.mapf_lns2_iters):
+        if not pairs:
+            break
+        graph = _conflict_graph(prob.ids, pairs)
+        selected = _mapf_lns2_neighborhood(prob.ids, graph, cfg.mapf_lns2_size, rng)
+        res.repair_set = max(res.repair_set, len(selected))
+        candidate = _mapf_lns2_replan(prob, paths, selected, rng, cfg, stats, res)
+        if candidate is None:
+            continue
+        candidate_pairs = _conflict_pairs(prob, candidate)
+        if len(candidate_pairs) < len(pairs):
+            paths, pairs = candidate, candidate_pairs
+
+    if pairs:
+        return None
+
+    best_cost = sum(path.end - prob.t_d for path in paths.values())
+    for _ in range(cfg.mapf_lns2_iters):
+        selected = _mapf_lns2_neighborhood(
+            prob.ids, {d: set() for d in prob.ids}, cfg.mapf_lns2_size, rng,
+        )
+        res.repair_set = max(res.repair_set, len(selected))
+        candidate = _mapf_lns2_replan(prob, paths, selected, rng, cfg, stats, res)
+        if candidate is None:
+            continue
+        candidate_cost = sum(path.end - prob.t_d for path in candidate.values())
+        if candidate_cost < best_cost and not _conflict_pairs(prob, candidate):
+            paths, best_cost = candidate, candidate_cost
+    errors = check_plan(
+        prob.inst, paths, goals=prob.goals, t_check=prob.t_d,
+        blocked=prob.fault.cells, t_block=prob.fault.t_f,
+        exempt_first=prob.exempt_pairs, exempt_cells=prob.exempt_cells,
+    )
+    return paths if not errors else None
 
 
 def _blockers(prob: RepairProblem, d: int, S: Set[int], stats: PlanStats) -> Set[int]:
@@ -127,7 +273,10 @@ def _blockers(prob: RepairProblem, d: int, S: Set[int], stats: PlanStats) -> Set
     for j in prob.ids:
         if j in S or j == d:
             continue
-        if _paths_conflict(sh[d], pi, sh[j], prob.remaining[j], prob.t_d):
+        if _paths_conflict(
+            sh[d], pi, sh[j], prob.remaining[j], prob.t_d,
+            first_exempt=frozenset((d, j)) in prob.exempt_pairs,
+        ):
             out.add(j)
     return out
 
@@ -234,6 +383,9 @@ def repair(prob: RepairProblem, method: str, cfg: Optional[RepairConfig] = None,
                 res.level = 2
                 break
 
+    elif method == "mapf_lns2":
+        paths = _repair_mapf_lns2(prob, cfg, rng, stats, res)
+
     elif method == "ladder":
         paths, failed = _try_set(prob, S, cfg.orders_local, rng, cfg, stats, res)
         if paths:
@@ -283,4 +435,4 @@ def repair(prob: RepairProblem, method: str, cfg: Optional[RepairConfig] = None,
     return res
 
 
-METHODS = ["ladder", "global", "naive", "fixed_window", "lns"]
+METHODS = ["ladder", "global", "naive", "fixed_window", "lns", "mapf_lns2"]

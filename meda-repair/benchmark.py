@@ -15,6 +15,7 @@ from experiments import run_suites
 SUITE_DESCRIPTIONS = {
     "smoke": "Fast correctness/performance smoke benchmark for CI",
     "main": "Main method comparison across chips, traffic types, densities, and fault sizes",
+    "foundation": "Matched Ladder, global, and MAPF-LNS2-adapted comparison",
     "scaling": "Runtime and success scaling across chip sizes",
     "ablation": "Ladder closure/window/detection ablations",
     "latency": "Fault-detection latency and missed-step behavior",
@@ -25,7 +26,8 @@ SUITE_DESCRIPTIONS = {
 def main():
     ap = argparse.ArgumentParser(description="Run MEDA route-repair benchmarks")
     ap.add_argument("--suite", default="smoke",
-                    choices=["smoke", "main", "scaling", "ablation", "latency", "random_faults", "all"])
+                    choices=["smoke", "main", "foundation", "scaling", "ablation", "latency",
+                             "random_faults", "all"])
     ap.add_argument("--trials", type=int, default=3)
     ap.add_argument("--workers", type=int, default=2)
     ap.add_argument("--out", default="benchmarks/results")

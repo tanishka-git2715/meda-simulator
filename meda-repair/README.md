@@ -8,8 +8,9 @@ The repair set grows only if that fails:
 L1 affected set A0  ->  L2 conflict closure  ->  L3 growing window  ->  L4 global replan
 ```
 
-The same low-level planner is used for every method, so differences between methods come
-only from **which droplets each method replans**.
+All methods use the same MEDA movement, spacing, fault, and validation model.
+They differ in how they choose repair neighborhoods, plan them, and accept a
+candidate solution.
 
 ## Quick start
 
@@ -17,12 +18,14 @@ Needs numpy, pandas, matplotlib, and pytest (Python 3.10+).
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q tests                         # 24 correctness and regression tests
+python -m pytest -q tests                         # correctness and regression tests
 python benchmark.py --list                        # list benchmark suites
 python benchmark.py --suite smoke --trials 3      # fast CI/sanity benchmark
+python benchmark.py --suite foundation --trials 30 --workers 4
 python demo.py                                    # before/after picture -> results/demo_repair.png
-python experiments.py --suite all --trials 10     # run five analysis suites; smoke is separate
+python experiments.py --suite all --trials 10     # run analysis suites; smoke is separate
 python experiments.py --suite main --trials 30    # full main comparison
+python experiments.py --suite foundation --trials 30 --workers 4
 python analyze.py --res results                   # summary tables and figures
 ```
 
@@ -32,6 +35,7 @@ The benchmark entry point supports:
 | --- | --- |
 | `smoke` | Fast validation for local development and CI |
 | `main` | Compare methods across chips, traffic types, density, and fault size |
+| `foundation` | Matched comparison with a MAPF-LNS2-adapted baseline on the main fault scenarios |
 | `scaling` | Compare runtime and success on 30x30, 60x60, 90x90, and 120x120 chips |
 | `ablation` | Measure ladder closure, window expansion, and detection-mode effects |
 | `latency` | Study stuck droplets and violations from delayed fault detection |
@@ -42,7 +46,7 @@ The dedicated runner accepts `--trials`, `--workers`, and `--out`. By default, b
 written to `benchmarks/results/`. The original experiment runner remains available at
 `experiments.py` and writes to `results/` by default.
 `benchmark.py --suite all` includes the smoke suite; `experiments.py --suite all`
-runs the five analysis suites, so smoke is run separately for that workflow.
+runs the analysis suites, so smoke is run separately for that workflow.
 The [root README's architecture diagram](../README.md#project-architecture)
 shows the end-to-end data and control flow.
 
@@ -57,7 +61,7 @@ shows the end-to-end data and control flow.
 | `meda_repair/instances.py` | `random` and `assay`-like (boundary reservoirs to interior module sites) instance generators, initial plan |
 | `meda_repair/operations.py` | Fixed module assignment, resource reservations, dependency-aware routes, and operation-aware fault recovery |
 | `meda_repair/faults.py` | Mid-route fault injection, execution up to detection (stuck droplets), goal relocation, affected set A0 |
-| `meda_repair/repair.py` | Ladder (ours) and baselines: `global`, `naive`, `fixed_window`, `lns` |
+| `meda_repair/repair.py` | Ladder, internal controls, and the MAPF-LNS2-adapted baseline |
 | `meda_repair/metrics.py` | Per-trial metrics (success, validity, runtime, replanned, preservation, makespan, moves) |
 | `benchmark.py` | Public benchmark entry point with suite, trial, worker, and output controls |
 | `experiments.py`, `analyze.py`, `demo.py` | Sweeps -> CSV, CSV -> tables/figures, single illustrated case |
@@ -113,7 +117,7 @@ shows the end-to-end data and control flow.
 
 **Planner**
 - Space-time A* with a Chebyshev heuristic. It is complete for one droplet within the horizon.
-- Prioritized planning for a set of droplets is **not complete**. Every method therefore tries several priority orders: 4 per local attempt and 10 for a global replan.
+- Prioritized planning for a set of droplets is **not complete**. Local and global repair controls try multiple priority orders; MAPF-LNS2 adaptation uses seeded random priority orders within each neighborhood attempt.
 
 **Feasibility.** A trial is *feasible* if every droplet can reach its goal when alone. Success rates are reported over feasible trials, because no method can succeed otherwise.
 
@@ -125,7 +129,28 @@ shows the end-to-end data and control flow.
 | `global` | All droplets | None |
 | `naive` | A0 only, 1 priority order | None |
 | `fixed_window` | A0 plus droplets within 8 MCs of the fault | None |
-| `lns` | A0 plus 4 proximity-weighted random droplets, re-sampled 10 times (inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), not a reproduction) | No global fallback |
+| `lns` | A0 plus 4 proximity-weighted random droplets, re-sampled 10 times; project-specific heuristic | No global fallback |
+| `mapf_lns2` | Start with fault-safe routes for A0 and unchanged routes for others; resolve conflicts in large neighborhoods, then improve sum-of-costs by replanning random neighborhoods | No global fallback |
+
+`mapf_lns2` adapts Li et al.'s conflict-focused large-neighborhood repair and
+sum-of-costs improvement to the simulator's online MEDA fault-repair problem.
+It first independently reroutes affected droplets while leaving other routes
+fixed, selects neighborhoods from the resulting conflict graph, and uses
+prioritized planning to reduce conflicts. Once it has a conflict-free repair,
+it samples random neighborhoods and accepts only valid replans that lower
+sum-of-costs. The adapter runs up to 20 conflict-repair and 20 cost-improvement
+iterations per scenario, with neighborhoods of up to four droplets. The
+low-level planner and independent MEDA validator are shared with the other
+methods. See Li et al.'s [paper](https://doi.org/10.1609/aaai.v36i9.21266) and
+[reference implementation](https://github.com/Jiaoyang-Li/MAPF-LNS2). This is
+a same-scenario comparison in this project, **not** a reproduction of the
+paper's Moving AI benchmark or its reported 80% result.
+
+The `foundation` suite uses the same scenario-generation seeds, initial plans,
+fault locations, and feasibility filter as the main suite. It compares Ladder
+Repair, global replanning, and the MAPF-LNS2 adaptation. Run
+`python analyze.py --res results` after the suite to produce matched comparison
+tables.
 
 ### Metrics
 
@@ -156,27 +181,25 @@ Intelligence 219, 40–66 (2015)](https://doi.org/10.1016/j.artint.2014.11.006)
 and [Li et al., “MAPF-LNS2: Fast Repairing for Multi-Agent Path Finding via
 Large Neighborhood Search,” AAAI 36(9), 10256–10265
 (2022)](https://doi.org/10.1609/aaai.v36i9.21266). CBS is a canonical optimal
-MAPF method; MAPF-LNS2 motivates the LNS-style neighborhood baseline. Neither
-paper's algorithm is a direct benchmark implementation here: the `lns` method
-is a lightweight adaptation, and CBS is not implemented. The reported results
-compare the ladder against the simulator's `global`, `naive`, `fixed_window`,
-and `lns` repair heuristics, not against these papers' published results.
+MAPF method. The `mapf_lns2` method implements a fault-repair adaptation of
+MAPF-LNS2's large-neighborhood conflict repair and sum-of-costs improvement
+loop. It is evaluated on the same generated MEDA fault scenarios as Ladder
+Repair and global replanning; it is not the paper's original MAPF benchmark
+implementation. CBS is not implemented. The `lns` method is a separate,
+project-specific proximity-sampling control.
 
 Across Elfar et al.'s TCAD'22, DATE'22, and TCAD'23 work, the reported bioassays
 include Master-Mix, CEP, Serial Dilution, NuIP, COVID-RAT, and COVID-PCR, with
 chip sizes from 30x30 to 180x180. Reported metrics include success rate, cycle
 count, and completion probability. Our current `assay` generator only mimics
 boundary-reservoir-to-module traffic; it does not reproduce those published
-jobs. The DRL policy and its trained model are also not included.
-Accordingly, current results compare the ladder only with the implemented
-search-based baselines on synthetic instances; they do **not** establish that
-the ladder outperforms Elfar et al. or the MAPF foundation algorithms. A fair
-direct comparison requires the published assay instances and a runnable DRL
-baseline, with the fault timing and multi-droplet setting reported separately;
-comparisons to CBS or MAPF-LNS2 would also require implementing those methods
-under the same MEDA model and evaluation conditions. A useful next step is to
-reuse the published COVID-PCR, COVID-RAT, and Serial Dilution instances and
-add experiments with at least five concurrent droplets.
+jobs. The DRL policy and its trained model are also not included. The matched
+foundation suite compares against the MAPF-LNS2 adaptation under the same MEDA
+model, seeds, and fault cases. It does not establish a result on the paper's
+standard MAPF benchmarks or against Elfar et al. A direct Elfar comparison
+still requires the published assay instances and a runnable DRL policy; a CBS
+comparison would require implementing and evaluating CBS under the same MEDA
+constraints.
 
 For background, Elfar et al. also published [“Formal Synthesis of Adaptive
 Droplet Routing for MEDA Biochips” (IEEE TCAD, 2022)](https://doi.org/10.1109/TCAD.2021.3110190)
@@ -227,3 +250,23 @@ These are synthetic benchmark comparisons among the included methods, not
 hardware results or a head-to-head comparison with Elfar et al. The published
 assay jobs and trained DRL policy are not included; see
 [`results/summary.md`](./results/summary.md) for all suites and metrics.
+
+### Matched foundation-paper baseline: MAPF-LNS2 adaptation
+
+The 30-trial `foundation` suite reruns the same seeds, initial plans, fault
+locations, and feasibility filter as the main suite. It compares Ladder
+Repair and global replanning with a fault-repair adaptation of
+[MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), using the same MEDA
+planner, constraints, and independent validator.
+
+| Fault | Ladder success / median ms / unaffected kept | Global success / median ms / unaffected kept | MAPF-LNS2 adapted success / median ms / unaffected kept |
+| --- | --- | --- | --- |
+| One 2x2 cluster | 94.0% / 63.2 / 99.3% | 89.8% / 365.2 / 69.8% | 93.2% / 3073.3 / 71.9% |
+| Three 3x3 clusters | 82.0% / 309.3 / 98.4% | 80.0% / 480.6 / 63.4% | 83.9% / 4028.3 / 70.7% |
+
+No invalid plans were accepted in this comparison. The adaptation had higher
+median runtime, similar success to Ladder Repair for one 2x2 fault, and
+slightly higher success for three 3x3 faults. It is not the paper's original
+Moving AI benchmark implementation, and the paper's published 80% result is
+not transferred to these MEDA scenarios. The per-method tables and paired
+metrics are in [`results/summary.md`](./results/summary.md).

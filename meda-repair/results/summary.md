@@ -1,7 +1,7 @@
 # Results summary
 
 All numbers are from `experiments.py`; feasible = every droplet can still reach its goal when alone (no method can succeed otherwise). Paired columns use only trials where every listed method succeeded.
-These are synthetic-instance comparisons among the implemented methods, not a head-to-head comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published assay instances and trained DRL policy are not included. The LNS-style heuristic is inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), but is not a reproduction; [Conflict-Based Search](https://doi.org/10.1016/j.artint.2014.11.006) is cited as MAPF foundation work but is not implemented. This report therefore contains no head-to-head results against those published algorithms.
+The project-specific controls are internal heuristics. The separate foundation suite compares Ladder Repair and global replanning with a MAPF-LNS2-adapted method on matched synthetic MEDA fault scenarios. This is a domain adaptation, not a reproduction of the paper's Moving AI benchmark experiments; its published percentages are not transferred. Elfar et al.'s trained DRL policy and assay instances are not included, and CBS is not implemented.
 
 ## Main comparison
 
@@ -48,6 +48,27 @@ These are synthetic-instance comparisons among the implemented methods, not a he
 | --- | --- | --- | --- | --- | --- |
 | multi3x3 | 18.0 | 77.6 | 2.7 | 1.0 | 0.7 |
 | single2x2 | 6.0 | 91.0 | 2.3 | 0.6 | 0.2 |
+
+## Foundation-paper baseline: MAPF-LNS2 adaptation
+
+1140 matched fault scenarios (942 feasible), using the same seeds, initial plans, fault locations, and MEDA validator for all methods.
+The adapter uses conflict-focused large-neighborhood replanning followed by sum-of-costs improvement with prioritized planning. It is not the paper's original MAPF benchmark implementation.
+
+### one 2x2 cluster (paired successful trials: 474)
+
+| Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ladder (ours) | 532 | 94.0 | 0 | 63.2 | 1015.8 | 1.53 | 99.3 | 1.58 | 3.67 |
+| Global reroute | 532 | 89.8 | 0 | 365.2 | 2846.1 | 3.42 | 69.8 | 1.45 | 4.55 |
+| MAPF-LNS2 adapted | 532 | 93.2 | 0 | 3073.3 | 12810.1 | 3.24 | 71.9 | 1.27 | -0.13 |
+
+### three 3x3 clusters (paired successful trials: 324)
+
+| Method | Trials | Success % | Invalid plans | Median runtime ms | p90 runtime ms | Droplets replanned | Unaffected routes kept % | Makespan +steps (paired) | Extra moves (paired) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ladder (ours) | 410 | 82.0 | 0 | 309.3 | 4233.0 | 3.49 | 98.4 | 3.56 | 11.67 |
+| Global reroute | 410 | 80.0 | 0 | 480.6 | 4059.1 | 4.89 | 63.4 | 3.30 | 11.28 |
+| MAPF-LNS2 adapted | 410 | 83.9 | 0 | 4028.3 | 15321.7 | 4.66 | 70.7 | 3.46 | 5.76 |
 
 ## Scaling with chip size (8 droplets)
 

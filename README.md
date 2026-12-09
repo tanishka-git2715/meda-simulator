@@ -28,7 +28,7 @@ The implementation and benchmark suite are under
 - Mid-route 2x2 and 3x3 electrode-fault injection
 - Detection latency and stuck-droplet simulation
 - Independent plan validator
-- Ladder repair plus global, naive, fixed-window, and LNS-style baselines
+- Ladder repair, internal controls, and a MAPF-LNS2-adapted baseline
 - Synthetic random and assay-like benchmark instances
 - CSV result export, Markdown summaries, and PNG figures
 - Multiprocess benchmark execution
@@ -53,6 +53,7 @@ Run the dedicated benchmark entry point from `meda-repair/`:
 
 ```bash
 python benchmark.py --suite main --trials 30 --workers 4
+python benchmark.py --suite foundation --trials 30 --workers 4
 python benchmark.py --suite scaling --trials 15 --workers 4
 python benchmark.py --suite ablation --trials 40 --workers 4
 python benchmark.py --suite latency --trials 30 --workers 4
@@ -64,6 +65,7 @@ python benchmark.py --suite all --trials 10 --workers 4
 | --- | --- |
 | `smoke` | Fast CI/sanity check across one sparse and one dense fault case |
 | `main` | Success, runtime, replanning, and route preservation across main configurations |
+| `foundation` | Matched comparison of Ladder, global replanning, and a MAPF-LNS2 adaptation |
 | `scaling` | 30x30, 60x60, 90x90, and 120x120 chip scaling |
 | `ablation` | Closure, window, and footprint-detection contributions |
 | `latency` | Stuck droplets and violations when fault detection is delayed |
@@ -81,7 +83,7 @@ python analyze.py --res results
 The benchmark CSVs, summary tables, and figures have been refreshed for the
 current equal-area reshape catalog and geometric reshape-duration proxy.
 The [complete results summary](./meda-repair/results/summary.md) covers the
-main, scaling, ablation, latency, and random-fault suites; the
+main, foundation-paper baseline, scaling, ablation, latency, and random-fault suites; the
 [run record](./meda-repair/results/run.log) documents the 30-trial run and the
 separately refreshed smoke suite. All benchmark results are synthetic.
 
@@ -93,13 +95,16 @@ separately refreshed smoke suite. All benchmark results are synthetic.
 | `global` | Replan every droplet |
 | `naive` | Replan only the affected set `A0`, once |
 | `fixed_window` | Replan `A0` plus routes near the fault |
-| `lns` | Replan `A0` plus proximity-weighted random neighbourhoods, inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266) |
+| `lns` | Project-specific proximity-weighted random-neighbourhood control |
+| `mapf_lns2` | Fault-repair adaptation of MAPF-LNS2's conflict-focused neighborhood repair and sum-of-costs improvement |
 
-These are the simulator's own repair heuristics, not direct reproductions of
-published algorithms. The detailed [prior-work and comparison notes](./meda-repair/README.md#relation-to-prior-work-and-comparison-scope)
-cite Elfar et al. on MEDA fault-aware routing, MAPF-LNS2 as LNS background, and
-Conflict-Based Search as a foundational MAPF method; neither MAPF paper is
-included as a head-to-head benchmark.
+The `foundation` suite runs Ladder Repair, global replanning, and the
+MAPF-LNS2 adaptation on the same generated MEDA fault scenarios. This is a
+domain adaptation, not a reproduction of the paper's original MAPF benchmark
+or a transfer of its published result. The detailed
+[prior-work and comparison notes](./meda-repair/README.md#relation-to-prior-work-and-comparison-scope)
+explain why Elfar et al.'s trained DRL policy and CBS are not included as
+head-to-head baselines.
 
 ## Planning and validation
 
@@ -119,7 +124,8 @@ included as a head-to-head benchmark.
   unfinished operations after fault events. Operation instances must use the
   operation-aware repair API; route-only repair rejects them.
 - [The repair module](./meda-repair/meda_repair/repair.py) compares the ladder
-  with global, affected-only, fixed-window, and LNS-style baselines.
+  with global, affected-only, fixed-window, project-specific LNS, and the
+  MAPF-LNS2-adapted baseline.
 - [The validator](./meda-repair/meda_repair/validate.py) independently checks
   bounds, movement, dead electrodes, and static/dynamic spacing.
 - [The metrics module](./meda-repair/meda_repair/metrics.py) records success,
@@ -191,20 +197,40 @@ three-cluster cases, respectively; its median repair times were 30.4 ms and
 141.1 ms. The full suite tables, CSVs, and figures are in
 [`meda-repair/results/`](./meda-repair/results/).
 
-These are synthetic comparisons among the simulator's implemented methods,
-not hardware measurements or a direct comparison with [Elfar et al.'s TCAD
-2023 paper](https://doi.org/10.1109/TCAD.2022.3194808). The published assay
-instances and DRL policy are not included, so these results do not support
-claims of superiority over that paper.
+## Matched foundation-paper baseline: MAPF-LNS2 adaptation
+
+The separate 30-trial `foundation` suite repeats the main suite's seeds,
+initial plans, fault locations, and feasibility filter. It compares Ladder
+Repair and global replanning with a fault-repair adaptation of
+[MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266); all three methods use
+the same MEDA planner, constraints, and independent validator.
+
+| Fault | Ladder success / median ms / unaffected kept | Global success / median ms / unaffected kept | MAPF-LNS2 adapted success / median ms / unaffected kept |
+| --- | --- | --- | --- |
+| One 2x2 cluster | 94.0% / 63.2 / 99.3% | 89.8% / 365.2 / 69.8% | 93.2% / 3073.3 / 71.9% |
+| Three 3x3 clusters | 82.0% / 309.3 / 98.4% | 80.0% / 480.6 / 63.4% | 83.9% / 4028.3 / 70.7% |
+
+No invalid plans were accepted in the matched comparison. The MAPF-LNS2
+method had higher median runtime, with similar success to Ladder Repair on
+one 2x2 fault and slightly higher success on three 3x3 faults. These are
+results for this MEDA adaptation, not the paper's original Moving AI
+benchmark implementation or its published 80% result.
+
+The main-suite tables above are synthetic comparisons among implemented
+methods, not hardware measurements or a direct comparison with [Elfar et
+al.'s TCAD 2023 paper](https://doi.org/10.1109/TCAD.2022.3194808). The
+published assay instances and trained DRL policy are not included, so these
+results do not support claims of superiority over that paper.
 
 ## Testing
 
-The test suite currently contains 24 correctness and regression tests. It covers:
+The test suite currently contains 27 correctness and regression tests. It covers:
 
 - Straight-line and blocked-cell routing
 - Fluidic spacing
 - Independent collision validation
 - Valid repair plans for every method
+- MAPF-LNS2-adapted repair on a seeded fault scenario
 - Ladder-versus-naive behavior
 - Unaffected-route preservation
 - Benchmark suite coverage

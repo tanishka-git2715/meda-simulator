@@ -1,0 +1,4 @@
+Method,Trials,Success %,Invalid plans,Median runtime ms,p90 runtime ms,Droplets replanned,Unaffected routes kept %,Makespan +steps (paired),Extra moves (paired)
+Ladder (ours),410,82.0,0,309.3,4233.0,3.49,98.4,3.56,11.67
+Global reroute,410,80.0,0,480.6,4059.1,4.89,63.4,3.30,11.28
+MAPF-LNS2 adapted,410,83.9,0,4028.3,15321.7,4.66,70.7,3.46,5.76

@@ -17,13 +17,13 @@ import pandas as pd
 # Categorical palette: fixed order, colour follows the method (never its rank).
 COLORS = {
     "ladder": "#257de0", "global": "#f47230", "naive": "#00b894",
-    "fixed_window": "#f2a600", "lns": "#ee7fac",
+    "fixed_window": "#f2a600", "lns": "#ee7fac", "mapf_lns2": "#7b61a8",
     "ladder_no_closure": "#00b894", "ladder_no_window": "#f2a600",
     "ladder_L1_then_global": "#ee7fac", "ladder_centre_detect": "#008a17",
 }
 LABELS = {
     "ladder": "Ladder (ours)", "global": "Global reroute", "naive": "Naive (A0 only)",
-    "fixed_window": "Fixed window", "lns": "LNS-style",
+    "fixed_window": "Fixed window", "lns": "LNS-style", "mapf_lns2": "MAPF-LNS2 adapted",
     "ladder_no_closure": "Ladder w/o closure", "ladder_no_window": "Ladder w/o window",
     "ladder_L1_then_global": "L1 then global", "ladder_centre_detect": "Centre-MC detection",
 }
@@ -204,13 +204,12 @@ def main():
           "All numbers are from `experiments.py`; feasible = every droplet can still reach its goal "
           "when alone (no method can succeed otherwise). Paired columns use only trials where every "
           "listed method succeeded.",
-          "These are synthetic-instance comparisons among the implemented methods, not a head-to-head "
-          "comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published "
-          "assay instances and trained DRL policy are not included. The LNS-style heuristic is inspired "
-          "by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), but is not a reproduction; "
-          "[Conflict-Based Search](https://doi.org/10.1016/j.artint.2014.11.006) is cited as MAPF "
-          "foundation work but is not implemented. No results here are head-to-head comparisons with "
-          "those algorithms.", ""]
+          "The project-specific controls are internal heuristics. The separate foundation suite "
+          "compares Ladder Repair and global replanning with a MAPF-LNS2-adapted method on matched "
+          "synthetic MEDA fault scenarios. This is a domain adaptation, not a reproduction of the "
+          "paper's Moving AI benchmark experiments; its published percentages are not transferred. "
+          "Elfar et al.'s trained DRL policy and assay instances are not included, and CBS is not "
+          "implemented.", ""]
 
     main_df = load(out, "main")
     if main_df is not None:
@@ -246,6 +245,29 @@ def main():
                fmt_table(lv.reset_index()), ""]
         fig_main(main_df, out)
         fig_levels(main_df, out)
+
+    foundation_df = load(out, "foundation")
+    if foundation_df is not None:
+        variants = ["ladder", "global", "mapf_lns2"]
+        scenarios = foundation_df.drop_duplicates(
+            ["kind", "N", "n", "fault", "trial"]
+        ).shape[0]
+        feasible = foundation_df[
+            foundation_df.relaxed_feasible == 1
+        ].drop_duplicates(["kind", "N", "n", "fault", "trial"]).shape[0]
+        md += ["## Foundation-paper baseline: MAPF-LNS2 adaptation", "",
+               f"{scenarios} matched fault scenarios ({feasible} feasible), using the same seeds, "
+               "initial plans, fault locations, and MEDA validator for all methods.",
+               "The adapter uses conflict-focused large-neighborhood replanning followed by "
+               "sum-of-costs improvement with prioritized planning. It is not the paper's original "
+               "MAPF benchmark implementation.", ""]
+        for fault in ["single2x2", "multi3x3"]:
+            tab, paired_count = method_summary(
+                foundation_df[foundation_df.fault == fault], variants,
+            )
+            label = "one 2x2 cluster" if fault == "single2x2" else "three 3x3 clusters"
+            md += [f"### {label} (paired successful trials: {paired_count})", "", fmt_table(tab), ""]
+            tab.to_csv(os.path.join(out, f"table_foundation_{fault}.csv"), index=False)
 
     sc = load(out, "scaling")
     if sc is not None:

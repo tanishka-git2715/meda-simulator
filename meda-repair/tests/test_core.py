@@ -27,7 +27,7 @@ from meda_repair.model import (
 )
 from meda_repair.occupancy import Occupancy
 from meda_repair.planner import plan_single
-from meda_repair.repair import METHODS, repair
+from meda_repair.repair import METHODS, _paths_conflict, repair
 from meda_repair.operations import plan_operations, repair_operation_faults
 from meda_repair.validate import check_plan
 
@@ -94,6 +94,50 @@ def test_ladder_never_worse_than_naive():
             assert lad.success and lad.level == 1
 
 
+def test_mapf_lns2_adaptation_returns_valid_fault_repair():
+    seed = 865944
+    inst = make_instance("random", 30, 6, seed)
+    fault = inject_fault(inst, inst._plan, random.Random(seed + 99), "on_path", 2)
+    prob = build_problem(inst, inst._plan, fault, 0)
+
+    result = repair(prob, "mapf_lns2", seed=seed)
+    repeated = repair(prob, "mapf_lns2", seed=seed)
+
+    assert result.success
+    assert result.attempts > 0
+    assert repeated.success == result.success
+    assert repeated.paths == result.paths
+    assert check_plan(
+        inst, result.paths, goals=prob.goals, t_check=prob.t_d,
+        blocked=prob.fault.cells, t_block=prob.fault.t_f,
+        exempt_first=prob.exempt_pairs, exempt_cells=prob.exempt_cells,
+    ) == []
+
+
+def test_conflict_detection_includes_in_progress_reshape_footprints():
+    shapes_a = [(4, 4), (16, 1)]
+    shapes_b = [(1, 1)]
+    path_a = Path(0, [(8, 0, 0)] * 8 + [(2, 1, 1)])
+    path_b = Path(0, [(5, 2, 0)])
+
+    assert _paths_conflict(shapes_a, path_a, shapes_b, path_b, 0)
+
+
+def test_mapf_lns2_does_not_report_invalid_repair_as_success():
+    seed = 8_656_510
+    inst = make_instance("random", 30, 4, seed)
+    fault = inject_fault(inst, inst._plan, random.Random(seed + 99), "on_path", 2)
+    prob = build_problem(inst, inst._plan, fault, 0)
+
+    result = repair(prob, "mapf_lns2", seed=seed)
+
+    assert not result.success or check_plan(
+        inst, result.paths, goals=prob.goals, t_check=prob.t_d,
+        blocked=prob.fault.cells, t_block=prob.fault.t_f,
+        exempt_first=prob.exempt_pairs, exempt_cells=prob.exempt_cells,
+    ) == []
+
+
 def test_unaffected_routes_untouched_by_ladder():
     inst = make_instance("random", 60, 10, 3)
     fault = inject_fault(inst, inst._plan, random.Random(3), "on_path", 2)
@@ -108,13 +152,13 @@ def test_unaffected_routes_untouched_by_ladder():
 def test_benchmark_suites_cover_all_documented_categories():
     from experiments import suite_configs
 
-    names = ["main", "scaling", "ablation", "latency", "random_faults", "smoke"]
+    names = ["main", "foundation", "scaling", "ablation", "latency", "random_faults", "smoke"]
     for name in names:
         assert sum(1 for _ in suite_configs(name)) > 0
 
     smoke = list(suite_configs("smoke"))
     assert {cfg["fault"] for cfg in smoke} >= {"single2x2", "multi3x3"}
-    assert all(cfg["variants"] == ["ladder", "global", "naive"] for cfg in smoke)
+    assert all(cfg["variants"] == ["ladder", "global", "naive", "mapf_lns2"] for cfg in smoke)
 
 
 def test_occupancy_uses_absolute_path_start_time():
