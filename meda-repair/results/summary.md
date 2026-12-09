@@ -1,7 +1,7 @@
 # Results summary
 
 All numbers are from `experiments.py`; feasible = every droplet can still reach its goal when alone (no method can succeed otherwise). Paired columns use only trials where every listed method succeeded.
-These are synthetic-instance comparisons among the implemented methods, not a head-to-head comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published assay instances and trained DRL policy are not included.
+These are synthetic-instance comparisons among the implemented methods, not a head-to-head comparison with [Elfar et al.](https://doi.org/10.1109/TCAD.2022.3194808); the published assay instances and trained DRL policy are not included. The LNS-style heuristic is inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), but is not a reproduction; [Conflict-Based Search](https://doi.org/10.1016/j.artint.2014.11.006) is cited as MAPF foundation work but is not implemented. This report therefore contains no head-to-head results against those published algorithms.
 
 ## Main comparison
 

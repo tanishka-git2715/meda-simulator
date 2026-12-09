@@ -125,7 +125,7 @@ shows the end-to-end data and control flow.
 | `global` | All droplets | None |
 | `naive` | A0 only, 1 priority order | None |
 | `fixed_window` | A0 plus droplets within 8 MCs of the fault | None |
-| `lns` | A0 plus 4 proximity-weighted random droplets, re-sampled 10 times (MAPF-LNS style) | No global fallback |
+| `lns` | A0 plus 4 proximity-weighted random droplets, re-sampled 10 times (inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266), not a reproduction) | No global fallback |
 
 ### Metrics
 
@@ -139,7 +139,7 @@ shows the end-to-end data and control flow.
 
 ## Relation to prior work and comparison scope
 
-The primary comparison paper is [Elfar et al., “Deep Reinforcement Learning-Based
+The MEDA-specific foundation is [Elfar et al., “Deep Reinforcement Learning-Based
 Approach for Efficient and Reliable Droplet Routing on MEDA Biochips,” IEEE
 Transactions on Computer-Aided Design of Integrated Circuits and Systems,
 42(4), 1212–1222 (2023)](https://doi.org/10.1109/TCAD.2022.3194808). It studies
@@ -150,6 +150,18 @@ The objectives are complementary: DRL can adapt to gradual degradation, while
 the repair ladder targets localized recovery, route preservation, and a global
 fallback when local repair fails.
 
+Two relevant multi-agent pathfinding foundations are [Sharon et al.,
+“Conflict-Based Search for Optimal Multi-Agent Pathfinding,” Artificial
+Intelligence 219, 40–66 (2015)](https://doi.org/10.1016/j.artint.2014.11.006)
+and [Li et al., “MAPF-LNS2: Fast Repairing for Multi-Agent Path Finding via
+Large Neighborhood Search,” AAAI 36(9), 10256–10265
+(2022)](https://doi.org/10.1609/aaai.v36i9.21266). CBS is a canonical optimal
+MAPF method; MAPF-LNS2 motivates the LNS-style neighborhood baseline. Neither
+paper's algorithm is a direct benchmark implementation here: the `lns` method
+is a lightweight adaptation, and CBS is not implemented. The reported results
+compare the ladder against the simulator's `global`, `naive`, `fixed_window`,
+and `lns` repair heuristics, not against these papers' published results.
+
 Across Elfar et al.'s TCAD'22, DATE'22, and TCAD'23 work, the reported bioassays
 include Master-Mix, CEP, Serial Dilution, NuIP, COVID-RAT, and COVID-PCR, with
 chip sizes from 30x30 to 180x180. Reported metrics include success rate, cycle
@@ -158,11 +170,13 @@ boundary-reservoir-to-module traffic; it does not reproduce those published
 jobs. The DRL policy and its trained model are also not included.
 Accordingly, current results compare the ladder only with the implemented
 search-based baselines on synthetic instances; they do **not** establish that
-the ladder outperforms Elfar et al. A fair direct comparison requires the
-published assay instances and a runnable DRL baseline, with the fault timing
-and multi-droplet setting reported separately. A useful next step is to reuse
-the published COVID-PCR, COVID-RAT, and Serial Dilution instances and add
-experiments with at least five concurrent droplets.
+the ladder outperforms Elfar et al. or the MAPF foundation algorithms. A fair
+direct comparison requires the published assay instances and a runnable DRL
+baseline, with the fault timing and multi-droplet setting reported separately;
+comparisons to CBS or MAPF-LNS2 would also require implementing those methods
+under the same MEDA model and evaluation conditions. A useful next step is to
+reuse the published COVID-PCR, COVID-RAT, and Serial Dilution instances and
+add experiments with at least five concurrent droplets.
 
 For background, Elfar et al. also published [“Formal Synthesis of Adaptive
 Droplet Routing for MEDA Biochips” (IEEE TCAD, 2022)](https://doi.org/10.1109/TCAD.2021.3110190)

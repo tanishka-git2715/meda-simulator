@@ -93,7 +93,13 @@ separately refreshed smoke suite. All benchmark results are synthetic.
 | `global` | Replan every droplet |
 | `naive` | Replan only the affected set `A0`, once |
 | `fixed_window` | Replan `A0` plus routes near the fault |
-| `lns` | Replan `A0` plus proximity-weighted random neighbourhoods |
+| `lns` | Replan `A0` plus proximity-weighted random neighbourhoods, inspired by [MAPF-LNS2](https://doi.org/10.1609/aaai.v36i9.21266) |
+
+These are the simulator's own repair heuristics, not direct reproductions of
+published algorithms. The detailed [prior-work and comparison notes](./meda-repair/README.md#relation-to-prior-work-and-comparison-scope)
+cite Elfar et al. on MEDA fault-aware routing, MAPF-LNS2 as LNS background, and
+Conflict-Based Search as a foundational MAPF method; neither MAPF paper is
+included as a head-to-head benchmark.
 
 ## Planning and validation
 
